@@ -262,7 +262,11 @@ for (const o of todas.filter(o => boa(o) || soDescoberta(o) || !antesPag.get(o.c
     if (morto) { o.tipo_pagina = antesPag.get(o.chave) === 'Fora do ar?' || antesPag.get(o.chave) === 'Fora do ar' ? 'Fora do ar' : 'Fora do ar?'; continue; }
     if (!r || !r.ok()) continue;
     const html = (await r.text()).slice(0, 2_000_000), texto = html.replace(/<script[\s\S]*?<\/script>|<style[\s\S]*?<\/style>|<[^>]+>/g, ' ').replace(/\s+/g, ' ');
-    o.tipo_pagina = /vturb|converteai|pandavideo|player\.vimeo|vimeo\.com\/video|youtube\.com\/embed|wistia|<video/i.test(html) ? 'VSL' : texto.length > 12000 ? 'Texto longo' : 'Página curta';
+    const hostDe = u => { try { return new URL(u).hostname.replace(/^www\./, ''); } catch (e) { return ''; } };
+    const desviou = hostDe(r.url()) && hostDe(r.url()) !== hostDe(url);
+    // cloaker: o robô vê uma página "de fachada" (bem pequena, ou manda para outro site); a oferta real só aparece para quem clica no anúncio
+    o.tipo_pagina = desviou || texto.length < 1500 ? 'Possível cloaker'
+      : /vturb|converteai|pandavideo|player\.vimeo|vimeo\.com\/video|youtube\.com\/embed|wistia|<video/i.test(html) ? 'VSL' : texto.length > 12000 ? 'Texto longo' : 'Página curta';
     if (!o.preco) o.preco = fmtPreco(precoDe(texto));
     paginas++;
   } catch (e) { /* página lenta */ }

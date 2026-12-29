@@ -74,6 +74,9 @@ async function lerPagina(page) {
       if (!img) { const v = raiz.querySelector('video[poster]'); if (v) img = v.poster; }
       // imagem que ainda não carregou (fica fora da tela): pega pelo endereço, pulando a foto de perfil
       if (!img) { const cands = [...raiz.querySelectorAll('img')].map(im => im.currentSrc || im.src || im.getAttribute('src') || '').filter(u => /fbcdn|scontent/.test(u) && !/[sp]\d{2,3}x\d{2,3}|_s\d{2}x/.test(u)); if (cands.length) img = cands[cands.length > 1 ? 1 : 0]; }
+      // id da página do anunciante (para contar TODOS os anúncios dela, não só os que a busca achou)
+      let pid = null;
+      for (const an of raiz.querySelectorAll('a[href]')) { const m = (an.href || '').match(/facebook\.com\/(?:profile\.php\?id=)?(\d{8,})(?:[/?]|$)|view_all_page_id=(\d{8,})/); if (m) { pid = m[1] || m[2]; break; } }
       // endereço real do anúncio (o cartão só mostra o domínio)
       let url = null;
       for (const an of raiz.querySelectorAll('a[href]')) {
@@ -81,11 +84,11 @@ async function lerPagina(page) {
         try { const u = new URL(h); if (/(^|\.)facebook\.com$/.test(u.hostname) && u.pathname === '/l.php') h = u.searchParams.get('u') || ''; } catch (e) { continue; }
         if (/^https?:\/\//.test(h) && !/(facebook|instagram|fb)\.(com|me)|fbcdn|whatsapp|wa\.me/.test(h)) { url = h.split('#')[0].slice(0, 500); break; }
       }
-      out.push({ texto: raiz.innerText, img, url });
+      out.push({ texto: raiz.innerText, img, url, pid });
     }
     return out;
   });
-  let lidos = cartoes.map(c => lerCartao(c.texto, c.img, c.url)).filter(Boolean);
+  let lidos = cartoes.map(c => { const a = lerCartao(c.texto, c.img, c.url); return a ? { ...a, pid: c.pid || null } : null; }).filter(Boolean);
   if (!lidos.length) { // plano B: texto da página inteira
     const t = await page.evaluate(() => document.body.innerText);
     const partes = t.split('Identificação da biblioteca: ');
@@ -96,7 +99,7 @@ async function lerPagina(page) {
 
 const PLATAFORMAS = ['inlead.digital', 'vkdigital.com.br'];
 // lojas, apps e marcas grandes nunca são oferta low ticket
-const BLOQUEIO = /(^|\.)(apple\.com|itunes|play\.google|google\.com|youtube\.com|ifood|mercadolivre|mercadolibre|amazon|shopee|magazineluiza|magalu|americanas|casasbahia|aliexpress|shein|temu|tiktok|linkedin|uber|99app|nubank|picpay|itau|bradesco|santander|caixa\.gov|bb\.com\.br|bancointer|c6bank|mercadopago|netflix|spotify|globo\.com|olx|booking|airbnb|decolar|hapvida|unimed|vivo\.com|claro\.com|tim\.com|oi\.com|natura|boticario|avon|renner|riachuelo|cea\.com|netshoes|centauro|kabum|carrefour|assai|atacadao|samsung|motorola|xiaomi|microsoft|meta\.com|whatsapp\.com|gov\.br|edu\.br|jus\.br)(\.|$|\/)/i;
+const BLOQUEIO = /(^|\.)(apple\.com|itunes|play\.google|google\.com|youtube\.com|ifood|mercadolivre|mercadolibre|amazon|shopee|magazineluiza|magalu|americanas|casasbahia|aliexpress|shein|temu|tiktok|linkedin|uber|99app|nubank|picpay|itau|bradesco|santander|caixa\.gov|bb\.com\.br|bancointer|c6bank|mercadopago|netflix|spotify|globo\.com|olx|booking|airbnb|decolar|hapvida|unimed|vivo\.com|claro\.com|tim\.com|oi\.com|natura|boticario|avon|renner|riachuelo|cea\.com|netshoes|centauro|kabum|carrefour|assai|atacadao|samsung|motorola|xiaomi|microsoft|meta\.com|whatsapp\.com|gov\.br|edu\.br|jus\.br|loft\.com|quintoandar|zapimoveis|vivareal|serasa|creditas|porto|sulamerica|localiza|movida|rappi|stone\.com|pagseguro|cielo|hotmart\.com|kiwify\.com|eduzz)(\.|$|\/)/i;
 function chaveOferta(a) {
   const l = (a.link || a.url || '').toLowerCase();
   if (/whatsapp|wa\.me/.test(l)) return a.anunciante ? `whatsapp:${slug(a.anunciante)}` : null;
@@ -178,6 +181,7 @@ for (const a of anuncios.values()) {
   const ch = chaveOferta(a); if (!ch || ignorar(ch)) continue;
   const o = ofertas.get(ch) || { chave: ch, nicho: a.nicho, destino: a.link || null, tipo_funil: ch.startsWith('whatsapp:') ? 'x1' : 'pagina', anunciantes: new Set(), inicio: a.inicio, vistos: 0, criativos: 0, ads: [] };
   o.anunciantes.add(a.anunciante); o.vistos++; o.criativos += a.criativos; o.ads.push(a);
+  if (a.pid) { o.pids = o.pids || {}; o.pids[a.pid] = (o.pids[a.pid] || 0) + 1; }
   if (a.nicho && a.nicho !== 'novo') o.nicho = a.nicho; // palavra sua manda mais que palavra descoberta
   if (a.inicio && (!o.inicio || a.inicio < o.inicio)) o.inicio = a.inicio;
   ofertas.set(ch, o);
@@ -208,12 +212,32 @@ for (const ch of contar) {
   } catch (e) { console.log(`Contagem ${ch}: erro ${e.message}`); }
 }
 
+// X1 (WhatsApp): a busca por palavra só acha parte dos anúncios; conta todos pela página do anunciante
+const pidDe = o => o.pids ? Object.entries(o.pids).sort((a, b) => b[1] - a[1])[0][0] : null;
+const x1 = [...ofertas.values()].filter(o => o.chave.startsWith('whatsapp:') && pidDe(o)).sort((a, b) => b.vistos - a.vistos).slice(0, 30);
+let contadosX1 = 0;
+for (const o of x1) {
+  if (minutos() > MAX_MIN + 6) break;
+  try {
+    await page.goto(`https://www.facebook.com/ads/library/?active_status=active&ad_type=all&country=BR&view_all_page_id=${pidDe(o)}&search_type=page&media_type=all`, { waitUntil: 'domcontentloaded', timeout: 60000 });
+    await page.waitForTimeout(4000); await rolar(page, 2);
+    const total = contarResultados(await page.evaluate(() => document.body.innerText));
+    for (const a of (await lerPagina(page)).filter(a => a.ativo)) {
+      if (!anuncios.has(a.id)) { anuncios.set(a.id, { ...a, palavra_chave: `pagina:${o.chave}`, nicho: o.nicho }); o.ads.push(anuncios.get(a.id)); o.vistos++; o.criativos += a.criativos; }
+      if (a.inicio && (!o.inicio || a.inicio < o.inicio)) o.inicio = a.inicio;
+    }
+    if (total) { o.total = Math.max(total, o.vistos); contadosX1++; }
+    o.pagina_id = pidDe(o);
+  } catch (e) { console.log(`Contagem X1 ${o.chave}: erro ${e.message}`); }
+}
+console.log(`X1 contadas pela página do anunciante: ${contadosX1}/${x1.length}`);
+
 const todas = [...ofertas.values()];
 if (!todas.length) { await browser.close(); console.log('Nenhuma oferta lida hoje. Nada gravado.'); process.exit(anuncios.size ? 0 : 2); }
 
 // ---------- estado anterior (para os alertas) ----------
 const antes = new Map();
-for (const g of emLotes(todas.map(o => o.chave), 80)) for (const r of await sb(`ofertas?select=id,chave,anuncios_ativos,status,nicho,destino,imagem_url,preco,tipo_pagina,descoberta_por&chave=in.(${lista(g)})`)) antes.set(r.chave, r);
+for (const g of emLotes(todas.map(o => o.chave), 80)) for (const r of await sb(`ofertas?select=id,chave,anuncios_ativos,status,nicho,destino,imagem_url,preco,tipo_pagina,descoberta_por,primeira_vez_vista,pagina_id&chave=in.(${lista(g)})`)) antes.set(r.chave, r);
 const jaVistos = new Set();
 for (const g of emLotes([...anuncios.keys()], 150)) for (const r of await sb(`anuncios?select=id,imagem_url&id=in.(${lista(g)})`)) { jaVistos.add(r.id); if (r.imagem_url) anuncios.get(r.id).imagem_url = r.imagem_url; }
 const concorrenteTemHistorico = new Map();
@@ -239,7 +263,11 @@ const LOW = /acesso vital|curso|apostila|e-?book|ebook|videoaula|v[ií]deo ?aula
 const FISICO = /frete|entrega em|enviamos|envio imediato|loja|estoque|unidades|tamanhos?|cores dispon|[oó]culos|cosm[eé]tic|creme|s[eé]rum|shampoo|perfume|roupa|cal[cç]ado|t[eê]nis|suplemento|c[aá]psulas|corretor(es)? de im[oó]veis|vagas? de emprego|entre no grupo|grupo vip de (promo|ofertas)|procura-se corretor|notebook|laptop|smartphone/i;
 const ehLow = o => { const t = o.ads.map(a => a.copy || '').join(' '); return LOW.test(t) && !(FISICO.test(t) && !/curso|apostila|e-?book|videoaula|aulas|pdf|mentoria/i.test(t)) && (!o.preco || precoNum(o.preco) <= 297); };
 const precoNum = p => Number(String(p).replace(/[^\d,]/g, '').replace(',', '.'));
-const boa = o => nAtivos(o) >= 5 && o.inicio && o.inicio <= diasAtras(14);
+// idade da oferta: o anúncio mais antigo OU o dia em que o robô viu a oferta pela 1ª vez (quem sobe anúncio novo toda hora não perde a idade)
+const desde = o => [o.inicio, antes.get(o.chave)?.primeira_vez_vista].filter(Boolean).sort()[0] || null;
+// insistindo: oferta com 5+ dias que subiu 2+ anúncios novos nos últimos 3 dias (ninguém insiste em oferta que não dá dinheiro)
+const novosRecentes = o => o.ads.filter(a => a.inicio && a.inicio >= diasAtras(3)).length;
+const boa = o => nAtivos(o) >= 5 && desde(o) && desde(o) <= diasAtras(7);
 const precoDe = t => { const v = [...String(t || '').matchAll(/R\$\s?(\d{1,4}(?:[.,]\d{2})?)/g)].map(m => Number(m[1].replace(',', '.'))).filter(n => n >= 5 && n <= 997); return v.length ? Math.min(...v) : null; };
 const fmtPreco = n => n == null ? null : 'R$ ' + n.toFixed(2).replace('.', ',');
 for (const o of todas) {
@@ -251,7 +279,7 @@ const NOSSO = /sexo|sexual|orgasmo|prazer (feminino|masculino|a dois|na cama)|in
 for (const o of todas) if (o.nicho === 'novo' && NOSSO.test(o.ads.map(a => a.copy || '').join(' '))) { o.nicho = 'intimidade'; for (const a of o.ads) a.nicho = 'intimidade'; }
 const soDescoberta = o => o.ads.every(a => a.nicho === 'novo');
 let descartadas = 0;
-for (const o of [...todas]) if (soDescoberta(o) && (nAtivos(o) < 3 || !ehLow(o))) { todas.splice(todas.indexOf(o), 1); ofertas.delete(o.chave); descartadas++; }
+for (const o of [...todas]) if ((soDescoberta(o) && (nAtivos(o) < 3 || !ehLow(o))) || (nAtivos(o) >= 300 && !ehLow(o) && !NOSSO.test(o.ads.map(a => a.copy || '').join(' ')))) { todas.splice(todas.indexOf(o), 1); ofertas.delete(o.chave); descartadas++; }
 let paginas = 0;
 const antesPag = new Map();
 for (const g of emLotes(todas.map(o => o.chave), 80)) for (const r of await sb(`ofertas?select=chave,tipo_pagina&chave=in.(${lista(g)})`)) antesPag.set(r.chave, r.tipo_pagina);
@@ -333,7 +361,9 @@ for (const g of emLotes(todas, 100))
     nicho: (antes.get(o.chave)?.nicho && antes.get(o.chave).nicho !== 'novo') ? antes.get(o.chave).nicho : (o.nicho ?? antes.get(o.chave)?.nicho ?? null), destino: o.destino ?? antes.get(o.chave)?.destino ?? null,
     imagem_url: o.imagem_url || antes.get(o.chave)?.imagem_url || null,
     preco: o.preco ?? antes.get(o.chave)?.preco ?? null, copias: o.copias ?? null, tipo_pagina: o.tipo_pagina ?? antes.get(o.chave)?.tipo_pagina ?? null,
-    descoberta_por: antes.get(o.chave)?.descoberta_por ?? o.descoberta_por ?? null })) });
+    descoberta_por: antes.get(o.chave)?.descoberta_por ?? o.descoberta_por ?? null,
+    resubidas: (desde(o) && desde(o) <= diasAtras(5) && novosRecentes(o) >= 2) ? novosRecentes(o) : 0,
+    pagina_id: o.pagina_id ?? antes.get(o.chave)?.pagina_id ?? null })) });
 
 const ids = new Map();
 for (const g of emLotes(todas.map(o => o.chave), 80)) for (const r of await sb(`ofertas?select=id,chave,anuncios_ativos,status,nicho&chave=in.(${lista(g)})`)) ids.set(r.chave, r);

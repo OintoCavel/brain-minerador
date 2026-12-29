@@ -1,0 +1,55 @@
+name: Mineração
+
+on:
+  schedule:
+    - cron: "17 9 * * *"    # 06:17 de Brasília
+    - cron: "17 15 * * *"   # 12:17 de Brasília
+    - cron: "17 21 * * *"   # 18:17 de Brasília
+    - cron: "17 2 * * *"    # 23:17 de Brasília
+    # reservas: o GitHub às vezes pula um horário; a reserva só roda se o horário principal não rodou
+    - cron: "47 10 * * *"   # 07:47
+    - cron: "47 16 * * *"   # 13:47
+    - cron: "47 22 * * *"   # 19:47
+    - cron: "47 3 * * *"    # 00:47
+  workflow_dispatch: {}     # botão "Run workflow" para rodar na hora
+
+permissions:
+  contents: read
+  actions: read
+
+# nunca duas rodadas ao mesmo tempo
+concurrency:
+  group: mineracao
+  cancel-in-progress: false
+
+jobs:
+  minerar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - name: Pular a reserva se o horário principal já rodou
+        id: guarda
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          case "${{ github.event.schedule }}" in
+            "47 "*)
+              desde=$(date -u -d '-150 minutes' +%Y-%m-%dT%H:%M:%SZ)
+              n=$(gh api "repos/${{ github.repository }}/actions/workflows/minerar.yml/runs?created=>=$desde&per_page=20" --jq '[.workflow_runs[] | select(.id != ${{ github.run_id }} and (.conclusion == "success" or .status == "in_progress" or .status == "queued"))] | length')
+              if [ "$n" -gt 0 ]; then echo "pular=1" >> "$GITHUB_OUTPUT"; echo "Horário principal já rodou; reserva não precisa."; fi ;;
+          esac
+      - if: steps.guarda.outputs.pular != '1'
+        uses: actions/checkout@v4
+      - if: steps.guarda.outputs.pular != '1'
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - if: steps.guarda.outputs.pular != '1'
+        run: npm install --no-audit --no-fund
+      - if: steps.guarda.outputs.pular != '1'
+        run: npx playwright install --with-deps chromium
+      - if: steps.guarda.outputs.pular != '1'
+        run: node minerar.mjs
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}

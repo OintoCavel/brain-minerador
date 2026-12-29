@@ -93,11 +93,14 @@ async function lerPagina(page) {
 }
 
 const PLATAFORMAS = ['inlead.digital', 'vkdigital.com.br'];
+// lojas, apps e marcas grandes nunca são oferta low ticket
+const BLOQUEIO = /(^|\.)(apple\.com|itunes|play\.google|google\.com|youtube\.com|ifood|mercadolivre|mercadolibre|amazon|shopee|magazineluiza|magalu|americanas|casasbahia|aliexpress|shein|temu|tiktok|linkedin|uber|99app|nubank|picpay|itau|bradesco|santander|caixa\.gov|bb\.com\.br|bancointer|c6bank|mercadopago|netflix|spotify|globo\.com|olx|booking|airbnb|decolar|hapvida|unimed|vivo\.com|claro\.com|tim\.com|oi\.com|natura|boticario|avon|renner|riachuelo|cea\.com|netshoes|centauro|kabum|carrefour|assai|atacadao|samsung|motorola|xiaomi|microsoft|meta\.com|whatsapp\.com|gov\.br|edu\.br|jus\.br)(\.|$|\/)/i;
 function chaveOferta(a) {
   const l = (a.link || a.url || '').toLowerCase();
   if (/whatsapp|wa\.me/.test(l)) return a.anunciante ? `whatsapp:${slug(a.anunciante)}` : null;
   if (!l) return null;
   if (/instagram\.com|facebook\.com|fb\.me|play\.google|apps\.apple/.test(l)) return null;
+  if (BLOQUEIO.test(l.replace(/^https?:\/\//, ''))) return null;
   let host = l.replace(/^https?:\/\//, '').split('/')[0];
   host = host.replace(/^(www|oferta|ofertas|web|sf|lp|go|pay|checkout|pagina|site)\./, '');
   // plataformas usadas por muitos anunciantes diferentes: a oferta é o caminho, não o domínio
@@ -230,6 +233,9 @@ async function salvarImagem(a, conc = false) {
 }
 // ---------- ofertas boas: preço, cópias, tipo de página ----------
 const nAtivos = o => o.total ?? Math.max(o.vistos, o.criativos);
+const LOW = /acesso vital|curso|apostila|e-?book|ebook|videoaula|v[ií]deo ?aula|aulas|pdf|moldes?|kit |m[eé]todo|receba|passo a passo|treinamento|mentoria|guia|planilha|certificado|projetos|receitas|garantia de 7|7 dias de garantia|por apenas|de r\$|apenas r\$/i;
+const ehLow = o => (o.preco && precoNum(o.preco) <= 297) || LOW.test(o.ads.map(a => a.copy || '').join(' '));
+const precoNum = p => Number(String(p).replace(/[^\d,]/g, '').replace(',', '.'));
 const boa = o => nAtivos(o) >= 5 && o.inicio && o.inicio <= diasAtras(14);
 const precoDe = t => { const v = [...String(t || '').matchAll(/R\$\s?(\d{1,4}(?:[.,]\d{2})?)/g)].map(m => Number(m[1].replace(',', '.'))).filter(n => n >= 5 && n <= 997); return v.length ? Math.min(...v) : null; };
 const fmtPreco = n => n == null ? null : 'R$ ' + n.toFixed(2).replace('.', ',');
@@ -238,21 +244,26 @@ for (const o of todas) {
   o.preco = fmtPreco(precoDe(o.ads.map(a => a.copy).join(' ')));
   o.descoberta_por = (o.ads.find(a => a.palavra_chave && !String(a.palavra_chave).includes(':')) || {}).palavra_chave || null;
 }
+const soDescoberta = o => o.ads.every(a => a.nicho === 'novo');
+let descartadas = 0;
+for (const o of [...todas]) if (soDescoberta(o) && (nAtivos(o) < 3 || !ehLow(o))) { todas.splice(todas.indexOf(o), 1); ofertas.delete(o.chave); descartadas++; }
 let paginas = 0;
-for (const o of todas.filter(boa).sort((a, b) => nAtivos(b) - nAtivos(a)).slice(0, 40)) {
+for (const o of todas.filter(o => boa(o) || soDescoberta(o)).sort((a, b) => nAtivos(b) - nAtivos(a)).slice(0, 60)) {
   const url = (o.ads.find(a => a.url) || {}).url; if (!url || minutos() > MAX_MIN + 8) continue;
   try {
-    const r = await ctx.request.get(url, { timeout: 15000 }); if (!r.ok()) continue;
+    const r = await ctx.request.get(url, { timeout: 15000 }).catch(() => null); if (!r || !r.ok()) { o.tipo_pagina = 'Fora do ar'; continue; }
     const html = (await r.text()).slice(0, 2_000_000), texto = html.replace(/<script[\s\S]*?<\/script>|<style[\s\S]*?<\/style>|<[^>]+>/g, ' ').replace(/\s+/g, ' ');
     o.tipo_pagina = /vturb|converteai|pandavideo|player\.vimeo|vimeo\.com\/video|youtube\.com\/embed|wistia|<video/i.test(html) ? 'VSL' : texto.length > 12000 ? 'Texto longo' : 'Página curta';
     if (!o.preco) o.preco = fmtPreco(precoDe(texto));
     paginas++;
-  } catch (e) { /* página fora do ar ou lenta */ }
+  } catch (e) { /* página lenta */ }
 }
+for (const o of [...todas]) if (soDescoberta(o) && o.tipo_pagina === 'Fora do ar') { todas.splice(todas.indexOf(o), 1); ofertas.delete(o.chave); descartadas++; }
+console.log(`Descartadas (loja grande, sem cara de low ticket, poucos anúncios ou página fora do ar): ${descartadas}`);
 
 // ---------- descoberta: o que as ofertas boas vendem vira palavra nova ----------
 const PARAR = new Set(['de','da','do','das','dos','e','em','com','para','pra','sem','que','o','a','os','as','um','uma','seu','sua','no','na','nos','nas','ao','por','mais','muito','já','hoje','agora','você','voce','zero','casa','forma','jeito','maneira','vida','dia','dias','mês','meses','ano','anos','tudo','todos','todas','bem','só','so','aqui']);
-const GENERICO = /^(ganhar|dinheiro|renda|sucesso|resultado|forma|jeito|maneira|vez|vida|casa|zero|whatsapp|instagram|facebook|acesso|clique|link|bônus|bonus|aula|aulas|curso|cursos|completo|completa|grátis|gratis|agora|hoje)$/;
+const GENERICO = /^(v[ií]deos?|t[eé]cnicas?|passos?|avan[cç]ado|edi[cç][aã]o|m[eé]todos?|segredos?|dicas?|conte[uú]dos?|materiais?|informa[cç][oõ]es|resultados?|estrat[eé]gias?|ferramentas?|neg[oó]cio|neg[oó]cios|pessoas?|mulheres|homens|crian[cç]as|clientes?|produtos?|servi[cç]os?|ganhar|dinheiro|renda|sucesso|resultado|forma|jeito|maneira|vez|vida|casa|zero|whatsapp|instagram|facebook|acesso|clique|link|bônus|bonus|aula|aulas|curso|cursos|completo|completa|grátis|gratis|agora|hoje)$/;
 const ADJ = /^(prontos?|prontas?|completos?|completas?|simples|fácil|facil|iniciantes?|profissional|profissionais|práticos?|praticos?|novos?|novas?|melhores?|incríveis|incriveis|exclusivos?|digitais?|online)$/;
 const VERBO = /^(montar|fazer|criar|ganhar|vender|cuidar|usar|ter|ser|aprender|começar|comecar|trabalhar|conquistar|transformar|descobrir|saber|melhorar|aumentar)$/;
 const contagem = new Map(); // termo -> {n, veio_de}
@@ -261,22 +272,24 @@ const padroes = [
   /aprenda\s+(?:a\s+|como\s+)?([a-zà-úç]+(?:\s+[a-zà-úç]+){0,2})/gi,
 ];
 for (const o of todas.filter(boa)) {
-  const achados = new Set();
-  const texto = o.ads.map(a => a.copy || '').join(' ').toLowerCase();
+  const achados = new Map();
+  for (const ad of o.ads) { const texto = (ad.copy || '').toLowerCase(); const vistosAd = new Set();
   for (const re of padroes) for (const m of texto.matchAll(re)) {
     let ws = m[1].split(/\s+/).filter(Boolean);
     while (ws.length && PARAR.has(ws[0])) ws.shift();
     const corte = ws.findIndex(w => PARAR.has(w)); if (corte > 0) ws = ws.slice(0, corte); // "enfermagem para técnicos" -> "enfermagem"
     ws = ws.filter(w => !ADJ.test(w));
     if (ws.length === 1 && VERBO.test(ws[0])) continue; // "montar", "fazer"... sozinhos não dizem o nicho
+    if (ws.some(w => /^(essa|esse|este|esta|isso|seus|suas|meu|minha|nosso|nossa|sua|seu|vc)$/.test(w))) continue;
     if (!ws.length || ws.every(w => PARAR.has(w) || GENERICO.test(w))) continue;
+    if (ws.length === 1 && ws[0].length < 5) continue;
     const termo = ws.join(' ');
     if (termo.length < 4 || termo.length > 40 || GENERICO.test(termo)) continue;
-    achados.add(termo);
-  }
-  for (const t of achados) { const c = contagem.get(t) || { n: 0, veio_de: o.descoberta_por || o.chave }; c.n++; contagem.set(t, c); }
+    if (!vistosAd.has(termo)) { vistosAd.add(termo); achados.set(termo, (achados.get(termo) || 0) + 1); }
+  } }
+  for (const [t, n] of achados) { const c = contagem.get(t) || { n: 0, veio_de: o.descoberta_por || o.chave }; c.n += n; contagem.set(t, c); }
 }
-const novas = [...contagem.entries()].filter(([t]) => !jaExiste.has(slug(t))).sort((a, b) => b[1].n - a[1].n).slice(0, NOVAS_POR_RODADA);
+const novas = [...contagem.entries()].filter(([t, c]) => !jaExiste.has(slug(t)) && c.n >= 2).sort((a, b) => b[1].n - a[1].n).slice(0, NOVAS_POR_RODADA);
 if (novas.length) await sb('palavras_chave?on_conflict=termo', { method: 'POST', prefer: 'resolution=ignore-duplicates,return=minimal',
   body: novas.map(([t, c]) => ({ termo: t, nicho: 'novo', ativo: true, origem: 'auto', veio_de: String(c.veio_de).slice(0, 80), nota: 0.5 })) });
 console.log(`Descoberta: ${novas.length} palavras novas${novas.length ? ': ' + novas.map(n => n[0]).join(', ') : ''} · ${paginas} páginas lidas`);
@@ -292,7 +305,7 @@ for (const k of buscados) {
   try { await sb(`palavras_chave?id=eq.${k.id}`, { method: 'PATCH', prefer: 'return=minimal', body: { buscas, achou, nota, ultima_busca: new Date().toISOString(), ...(pausar ? { ativo: false } : {}) } }); } catch (e) { console.log(`nota de "${k.termo}": ${e.message}`); }
 }
 
-for (const o of todas) { o.ads.sort((a, b) => b.criativos - a.criativos); const capa = o.ads.find(a => a.imagem_url) || o.ads.find(a => a.img); if (capa) { await salvarImagem(capa); o.imagem_url = capa.imagem_url || null; } }
+for (const o of todas) { o.ads.sort((a, b) => b.criativos - a.criativos); if ((o.total ?? Math.max(o.vistos, o.criativos)) < 5) continue; const capa = o.ads.find(a => a.imagem_url) || o.ads.find(a => a.img); if (capa) { await salvarImagem(capa); o.imagem_url = capa.imagem_url || null; } }
 // concorrentes: guarda a imagem de todo anúncio deles que ainda não tem (o link do Facebook expira)
 for (const [, lista2] of porConcorrente) for (const id of lista2) await salvarImagem(anuncios.get(id), true);
 await browser.close();

@@ -245,6 +245,8 @@ for (const o of todas) {
   o.preco = fmtPreco(precoDe(o.ads.map(a => a.copy).join(' ')));
   o.descoberta_por = (o.ads.find(a => a.palavra_chave && !String(a.palavra_chave).includes(':')) || {}).palavra_chave || null;
 }
+const NOSSO = /sexo|sexual|orgasmo|prazer (feminino|masculino|a dois|na cama)|intimidade|t[aâ]ntric|libido|ere[cç][aã]o|ejacula|posi[cç][oõ]es|kama ?sutra|sedu[cç][aã]o|na cama|ponto g|masturba|er[oó]tic|pompoar|apimentar|preliminares|desejo sexual|vida sexual|sexualidade/i;
+for (const o of todas) if (o.nicho === 'novo' && NOSSO.test(o.ads.map(a => a.copy || '').join(' '))) { o.nicho = 'intimidade'; for (const a of o.ads) a.nicho = 'intimidade'; }
 const soDescoberta = o => o.ads.every(a => a.nicho === 'novo');
 let descartadas = 0;
 for (const o of [...todas]) if (soDescoberta(o) && (nAtivos(o) < 3 || !ehLow(o))) { todas.splice(todas.indexOf(o), 1); ofertas.delete(o.chave); descartadas++; }
@@ -254,14 +256,18 @@ for (const g of emLotes(todas.map(o => o.chave), 80)) for (const r of await sb(`
 for (const o of todas.filter(o => boa(o) || soDescoberta(o) || !antesPag.get(o.chave)).sort((a, b) => nAtivos(b) - nAtivos(a)).slice(0, 80)) {
   const url = (o.ads.find(a => a.url) || {}).url; if (!url || minutos() > MAX_MIN + 8) continue;
   try {
-    const r = await ctx.request.get(url, { timeout: 15000 }).catch(() => null); if (!r || !r.ok()) { o.tipo_pagina = 'Fora do ar'; continue; }
+    let erro = null; const r = await ctx.request.get(url, { timeout: 20000 }).catch(e => { erro = String(e.message || e); return null; });
+    // só conta como fora do ar se o endereço não existe ou a página foi apagada; bloqueio de robô (403/429/503) não é fora do ar
+    const morto = (!r && /ENOTFOUND|EAI_AGAIN|ECONNREFUSED|ERR_NAME|getaddrinfo|certificate/i.test(erro || '')) || (r && [404, 410].includes(r.status()));
+    if (morto) { o.tipo_pagina = antesPag.get(o.chave) === 'Fora do ar?' || antesPag.get(o.chave) === 'Fora do ar' ? 'Fora do ar' : 'Fora do ar?'; continue; }
+    if (!r || !r.ok()) continue;
     const html = (await r.text()).slice(0, 2_000_000), texto = html.replace(/<script[\s\S]*?<\/script>|<style[\s\S]*?<\/style>|<[^>]+>/g, ' ').replace(/\s+/g, ' ');
     o.tipo_pagina = /vturb|converteai|pandavideo|player\.vimeo|vimeo\.com\/video|youtube\.com\/embed|wistia|<video/i.test(html) ? 'VSL' : texto.length > 12000 ? 'Texto longo' : 'Página curta';
     if (!o.preco) o.preco = fmtPreco(precoDe(texto));
     paginas++;
   } catch (e) { /* página lenta */ }
 }
-for (const o of [...todas]) if (soDescoberta(o) && o.tipo_pagina === 'Fora do ar') { todas.splice(todas.indexOf(o), 1); ofertas.delete(o.chave); descartadas++; }
+for (const o of [...todas]) if (soDescoberta(o) && o.tipo_pagina === 'Fora do ar' && nAtivos(o) < 5) { todas.splice(todas.indexOf(o), 1); ofertas.delete(o.chave); descartadas++; }
 console.log(`Descartadas (loja grande, sem cara de low ticket, poucos anúncios ou página fora do ar): ${descartadas}`);
 
 // ---------- descoberta: o que as ofertas boas vendem vira palavra nova ----------

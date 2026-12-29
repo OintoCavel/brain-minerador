@@ -233,8 +233,9 @@ async function salvarImagem(a, conc = false) {
 }
 // ---------- ofertas boas: preço, cópias, tipo de página ----------
 const nAtivos = o => o.total ?? Math.max(o.vistos, o.criativos);
-const LOW = /acesso vital|curso|apostila|e-?book|ebook|videoaula|v[ií]deo ?aula|aulas|pdf|moldes?|kit |m[eé]todo|receba|passo a passo|treinamento|mentoria|guia|planilha|certificado|projetos|receitas|garantia de 7|7 dias de garantia|por apenas|de r\$|apenas r\$/i;
-const ehLow = o => (o.preco && precoNum(o.preco) <= 297) || LOW.test(o.ads.map(a => a.copy || '').join(' '));
+const LOW = /acesso vital|curso|apostila|e-?book|ebook|videoaula|v[ií]deo ?aulas?|aulas|\bpdf\b|moldes?|m[eé]todo|passo a passo|treinamento|mentoria|planilha|certificado|projetos prontos|receitas|guia (completo|digital|pr[aá]tico)|m[oó]dulos|material digital|quiz|concurso|aprova[cç][aã]o|estud(e|ar)/i;
+const FISICO = /frete|entrega em|enviamos|envio imediato|loja|estoque|unidades|tamanhos?|cores dispon|[oó]culos|cosm[eé]tic|creme|s[eé]rum|shampoo|perfume|roupa|cal[cç]ado|t[eê]nis|suplemento|c[aá]psulas|corretor(es)? de im[oó]veis|vagas? de emprego|entre no grupo|grupo vip de (promo|ofertas)/i;
+const ehLow = o => { const t = o.ads.map(a => a.copy || '').join(' '); return LOW.test(t) && !(FISICO.test(t) && !/curso|apostila|e-?book|videoaula|aulas|pdf|mentoria/i.test(t)) && (!o.preco || precoNum(o.preco) <= 297); };
 const precoNum = p => Number(String(p).replace(/[^\d,]/g, '').replace(',', '.'));
 const boa = o => nAtivos(o) >= 5 && o.inicio && o.inicio <= diasAtras(14);
 const precoDe = t => { const v = [...String(t || '').matchAll(/R\$\s?(\d{1,4}(?:[.,]\d{2})?)/g)].map(m => Number(m[1].replace(',', '.'))).filter(n => n >= 5 && n <= 997); return v.length ? Math.min(...v) : null; };

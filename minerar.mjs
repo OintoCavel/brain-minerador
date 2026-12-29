@@ -72,6 +72,8 @@ async function lerPagina(page) {
       let img = null, melhor = 0;
       for (const im of raiz.querySelectorAll('img')) { const w = im.naturalWidth || im.width, h = im.naturalHeight || im.height; if (w >= 150 && w * h > melhor) { melhor = w * h; img = im.currentSrc || im.src; } }
       if (!img) { const v = raiz.querySelector('video[poster]'); if (v) img = v.poster; }
+      // imagem que ainda não carregou (fica fora da tela): pega pelo endereço, pulando a foto de perfil
+      if (!img) { const cands = [...raiz.querySelectorAll('img')].map(im => im.currentSrc || im.src || im.getAttribute('src') || '').filter(u => /fbcdn|scontent/.test(u) && !/[sp]\d{2,3}x\d{2,3}|_s\d{2}x/.test(u)); if (cands.length) img = cands[cands.length > 1 ? 1 : 0]; }
       // endereço real do anúncio (o cartão só mostra o domínio)
       let url = null;
       for (const an of raiz.querySelectorAll('a[href]')) {
@@ -166,7 +168,7 @@ for (const k of kws) {
   } catch (e) { console.log(`"${k.termo}": erro ${e.message}`); }
 }
 for (const c of concorrentes) {
-  try { const l = await buscar(c.busca, `concorrente:${c.busca}`, 'intimidade', 4); porConcorrente.set(c.id, l.filter(a => a.ativo).map(a => a.id)); console.log(`concorrente "${c.nome}": ${l.length} anúncios`); }
+  try { const l = await buscar(c.busca, `concorrente:${c.busca}`, 'intimidade', 6); porConcorrente.set(c.id, l.filter(a => a.ativo).map(a => a.id)); console.log(`concorrente "${c.nome}": ${l.length} anúncios`); }
   catch (e) { console.log(`concorrente "${c.nome}": erro ${e.message}`); }
 }
 

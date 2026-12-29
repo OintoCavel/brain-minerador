@@ -234,7 +234,7 @@ async function salvarImagem(a, conc = false) {
 // ---------- ofertas boas: preço, cópias, tipo de página ----------
 const nAtivos = o => o.total ?? Math.max(o.vistos, o.criativos);
 const LOW = /acesso vital|curso|apostila|e-?book|ebook|videoaula|v[ií]deo ?aulas?|aulas|\bpdf\b|moldes?|m[eé]todo|passo a passo|treinamento|mentoria|planilha|certificado|projetos prontos|receitas|guia (completo|digital|pr[aá]tico)|m[oó]dulos|material digital|quiz|concurso|aprova[cç][aã]o|estud(e|ar)/i;
-const FISICO = /frete|entrega em|enviamos|envio imediato|loja|estoque|unidades|tamanhos?|cores dispon|[oó]culos|cosm[eé]tic|creme|s[eé]rum|shampoo|perfume|roupa|cal[cç]ado|t[eê]nis|suplemento|c[aá]psulas|corretor(es)? de im[oó]veis|vagas? de emprego|entre no grupo|grupo vip de (promo|ofertas)/i;
+const FISICO = /frete|entrega em|enviamos|envio imediato|loja|estoque|unidades|tamanhos?|cores dispon|[oó]culos|cosm[eé]tic|creme|s[eé]rum|shampoo|perfume|roupa|cal[cç]ado|t[eê]nis|suplemento|c[aá]psulas|corretor(es)? de im[oó]veis|vagas? de emprego|entre no grupo|grupo vip de (promo|ofertas)|procura-se corretor|notebook|laptop|smartphone/i;
 const ehLow = o => { const t = o.ads.map(a => a.copy || '').join(' '); return LOW.test(t) && !(FISICO.test(t) && !/curso|apostila|e-?book|videoaula|aulas|pdf|mentoria/i.test(t)) && (!o.preco || precoNum(o.preco) <= 297); };
 const precoNum = p => Number(String(p).replace(/[^\d,]/g, '').replace(',', '.'));
 const boa = o => nAtivos(o) >= 5 && o.inicio && o.inicio <= diasAtras(14);
@@ -249,7 +249,9 @@ const soDescoberta = o => o.ads.every(a => a.nicho === 'novo');
 let descartadas = 0;
 for (const o of [...todas]) if (soDescoberta(o) && (nAtivos(o) < 3 || !ehLow(o))) { todas.splice(todas.indexOf(o), 1); ofertas.delete(o.chave); descartadas++; }
 let paginas = 0;
-for (const o of todas.filter(o => boa(o) || soDescoberta(o)).sort((a, b) => nAtivos(b) - nAtivos(a)).slice(0, 60)) {
+const antesPag = new Map();
+for (const g of emLotes(todas.map(o => o.chave), 80)) for (const r of await sb(`ofertas?select=chave,tipo_pagina&chave=in.(${lista(g)})`)) antesPag.set(r.chave, r.tipo_pagina);
+for (const o of todas.filter(o => boa(o) || soDescoberta(o) || !antesPag.get(o.chave)).sort((a, b) => nAtivos(b) - nAtivos(a)).slice(0, 80)) {
   const url = (o.ads.find(a => a.url) || {}).url; if (!url || minutos() > MAX_MIN + 8) continue;
   try {
     const r = await ctx.request.get(url, { timeout: 15000 }).catch(() => null); if (!r || !r.ok()) { o.tipo_pagina = 'Fora do ar'; continue; }

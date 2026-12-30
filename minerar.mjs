@@ -212,7 +212,7 @@ for (const ch of contar) {
     }
     for (const a of lidos) {
       if (!anuncios.has(a.id)) { anuncios.set(a.id, { ...a, palavra_chave: `radar:${ch}`, nicho: null }); o.ads.push(anuncios.get(a.id)); o.anunciantes.add(a.anunciante); o.vistos++; o.criativos += a.criativos; }
-      else if (!anuncios.get(a.id).img && a.img) anuncios.get(a.id).img = a.img;
+      else if (a.img) anuncios.get(a.id).img = a.img; // endereço mais novo (o do Facebook expira)
       if (a.inicio && (!o.inicio || a.inicio < o.inicio)) o.inicio = a.inicio;
     }
     if (total) o.total = total;

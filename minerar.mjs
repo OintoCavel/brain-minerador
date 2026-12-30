@@ -11,6 +11,7 @@ if (!SB || !KEY) { console.error('Faltam os secrets SUPABASE_URL e SUPABASE_SERV
 
 const MAX_BUSCAS_DOMINIO = Number(process.env.MAX_BUSCAS_DOMINIO || 25);
 const MAX_IMAGENS = Number(process.env.MAX_IMAGENS || 80);
+let subidas = 0, subidasConc = 0; // imagens enviadas nesta rodada
 const HOJE = new Date(Date.now() - 3 * 3600e3).toISOString().slice(0, 10); // dia em Brasília
 const MAX_MIN = Number(process.env.MAX_MINUTOS || 40);   // tempo máximo de busca por rodada
 const MAX_AUTO = Number(process.env.MAX_AUTO || 60);      // palavras descobertas buscadas por rodada
@@ -291,7 +292,6 @@ async function printCapa(page, a) {
   } catch (e) { /* capa é opcional */ }
 }
 // ---------- imagem do criativo principal de cada oferta ----------
-let subidas = 0, subidasConc = 0;
 async function salvarImagem(a, conc = false) {
   if (!a || a.imagem_url || !a.img || (conc ? subidasConc >= 60 : subidas >= MAX_IMAGENS)) return;
   try {

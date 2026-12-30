@@ -279,14 +279,14 @@ async function printCapa(page, a) {
   if (!a || a.imagem_url || subidas >= MAX_IMAGENS) return;
   try {
     const card = page.locator(`[data-brain-ad="${a.id}"]`).first();
-    if (!(await card.count())) return;
+    if (!(await card.count())) { console.log(`capa ${a.id}: cartão não achado`); return; }
     const midia = card.locator('video, img');
     let alvo = null, area = 0;
     for (let i = 0; i < Math.min(await midia.count(), 6); i++) { const b = await midia.nth(i).boundingBox().catch(() => null); if (b && b.width >= 150 && b.width * b.height > area) { area = b.width * b.height; alvo = midia.nth(i); } }
-    if (!alvo) return;
+    if (!alvo) { console.log(`capa ${a.id}: sem mídia visível`); return; }
     await alvo.scrollIntoViewIfNeeded().catch(() => {}); await page.waitForTimeout(1200);
     const buf = await alvo.screenshot({ type: 'jpeg', quality: 72, timeout: 8000 });
-    if (!buf || buf.length < 6000) return; // quadro preto/vazio
+    if (!buf || buf.length < 6000) { console.log(`capa ${a.id}: print vazio`); return; } // quadro preto/vazio
     const up = await fetch(`${SB}/storage/v1/object/criativos/${a.id}.jpg`, { method: 'POST', headers: { apikey: KEY, Authorization: `Bearer ${KEY}`, 'Content-Type': 'image/jpeg', 'x-upsert': 'true' }, body: buf });
     if (up.ok) { a.imagem_url = `${SB}/storage/v1/object/public/criativos/${a.id}.jpg`; subidas++; }
   } catch (e) { /* capa é opcional */ }
@@ -296,7 +296,7 @@ async function salvarImagem(a, conc = false) {
   if (!a || a.imagem_url || !a.img || (conc ? subidasConc >= 60 : subidas >= MAX_IMAGENS)) return;
   try {
     const r = await ctx.request.get(a.img, { timeout: 20000 });
-    if (!r.ok()) return;
+    if (!r.ok()) { console.log(`imagem ${a.id}: download ${r.status()}`); return; }
     const tipo = r.headers()['content-type'] || 'image/jpeg';
     const up = await fetch(`${SB}/storage/v1/object/criativos/${a.id}.jpg`, { method: 'POST',
       headers: { apikey: KEY, Authorization: `Bearer ${KEY}`, 'Content-Type': tipo, 'x-upsert': 'true' }, body: await r.body() });
@@ -401,7 +401,7 @@ for (const k of buscados) {
   try { await sb(`palavras_chave?id=eq.${k.id}`, { method: 'PATCH', prefer: 'return=minimal', body: { buscas, achou, nota, ultima_busca: new Date().toISOString(), ...(pausar ? { ativo: false } : {}) } }); } catch (e) { console.log(`nota de "${k.termo}": ${e.message}`); }
 }
 
-for (const o of todas) { o.ads.sort((a, b) => b.criativos - a.criativos); if ((o.total ?? Math.max(o.vistos, o.criativos)) < 5) continue; const capa = o.ads.find(a => a.imagem_url) || o.ads.find(a => a.img); if (capa) { await salvarImagem(capa); o.imagem_url = capa.imagem_url || null; } }
+for (const o of todas) { o.ads.sort((a, b) => b.criativos - a.criativos); if ((o.total ?? Math.max(o.vistos, o.criativos)) < 5) continue; const capa = o.ads.find(a => a.imagem_url) || o.ads.find(a => a.img); if (capa) { await salvarImagem(capa); o.imagem_url = capa.imagem_url || null; } if (!o.imagem_url) console.log(`sem capa ${o.chave}: ${o.ads.length} anúncios, ${o.ads.filter(a => a.img).length} com imagem`); }
 // concorrentes: guarda a imagem de todo anúncio deles que ainda não tem (o link do Facebook expira)
 for (const [, lista2] of porConcorrente) for (const id of lista2) await salvarImagem(anuncios.get(id), true);
 await browser.close();

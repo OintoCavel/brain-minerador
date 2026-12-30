@@ -4,6 +4,7 @@
 // 5) preço, cópias e tipo de página das ofertas boas  6) descobre palavras novas nas ofertas boas
 // 7) salva imagens, grava tudo e cria alertas. Nenhuma chave fica aqui: vêm dos Secrets do GitHub.
 import { chromium } from 'playwright';
+import { execFile } from 'node:child_process';
 
 const SB = process.env.SUPABASE_URL;
 const KEY = process.env.SUPABASE_SERVICE_ROLE_KEY;
@@ -87,11 +88,12 @@ async function lerPagina(page) {
         try { const u = new URL(h); if (/(^|\.)facebook\.com$/.test(u.hostname) && u.pathname === '/l.php') h = u.searchParams.get('u') || ''; } catch (e) { continue; }
         if (/^https?:\/\//.test(h) && !/(facebook|instagram|fb)\.(com|me)|fbcdn|whatsapp|wa\.me/.test(h)) { url = h.split('#')[0].slice(0, 500); break; }
       }
-      out.push({ texto: raiz.innerText, img, url, pid });
+      const vd = raiz.querySelector('video'); const vsrc = vd ? (vd.currentSrc || vd.src || vd.querySelector('source')?.src || null) : null;
+      out.push({ texto: raiz.innerText, img, url, pid, vsrc: vsrc && /^https:/.test(vsrc) ? vsrc : null });
     }
     return out;
   });
-  let lidos = cartoes.map(c => { const a = lerCartao(c.texto, c.img, c.url); return a ? { ...a, pid: c.pid || null } : null; }).filter(Boolean);
+  let lidos = cartoes.map(c => { const a = lerCartao(c.texto, c.img, c.url); return a ? { ...a, pid: c.pid || null, vsrc: c.vsrc || null } : null; }).filter(Boolean);
   if (!lidos.length) { // plano B: texto da página inteira
     const t = await page.evaluate(() => document.body.innerText);
     const partes = t.split('Identificação da biblioteca: ');
@@ -216,7 +218,7 @@ for (const ch of contar) {
     }
     for (const a of lidos) {
       if (!anuncios.has(a.id)) { anuncios.set(a.id, { ...a, palavra_chave: `radar:${ch}`, nicho: null }); o.ads.push(anuncios.get(a.id)); o.anunciantes.add(a.anunciante); o.vistos++; o.criativos += a.criativos; }
-      else if (a.img) anuncios.get(a.id).img = a.img; // endereço mais novo (o do Facebook expira)
+      else { if (a.img) anuncios.get(a.id).img = a.img; if (a.vsrc) anuncios.get(a.id).vsrc = a.vsrc; } // endereço mais novo (o do Facebook expira)
       if (a.inicio && (!o.inicio || a.inicio < o.inicio)) o.inicio = a.inicio;
     }
     if (total) o.total = total;
@@ -281,8 +283,17 @@ const concorrenteTemHistorico = new Map();
 for (const c of concorrentes) { const r = await sb(`anuncios?select=id&palavra_chave=eq.${encodeURIComponent('concorrente:' + c.busca)}&visto_em=lt.${HOJE}&limit=1`); concorrenteTemHistorico.set(c.id, r.length > 0); }
 
 // print do criativo direto da tela (vídeo sem prévia): tira foto da maior mídia do cartão
+// quadro do vídeo pelo ffmpeg (vem instalado na máquina do GitHub): pega 2 s depois do começo, ou 5 s se ainda estiver escuro
+const quadro = (src, seg) => new Promise(res => execFile('ffmpeg', ['-loglevel', 'error', '-ss', String(seg), '-i', src, '-frames:v', '1', '-vf', 'scale=480:-2', '-q:v', '4', '-f', 'image2', 'pipe:1'],
+  { encoding: 'buffer', timeout: 25000, maxBuffer: 5e6 }, (e, out) => res(e ? null : out)));
+async function subirCapa(a, buf, conc) {
+  const up = await fetch(`${SB}/storage/v1/object/criativos/${a.id}.jpg`, { method: 'POST', headers: { apikey: KEY, Authorization: `Bearer ${KEY}`, 'Content-Type': 'image/jpeg', 'x-upsert': 'true' }, body: buf });
+  if (up.ok) { a.imagem_url = `${SB}/storage/v1/object/public/criativos/${a.id}.jpg`; if (conc) subidasConc++; else subidas++; }
+  return up.ok;
+}
 async function printCapa(page, a, conc = false) {
   if (!a || a.imagem_url || (conc ? subidasConc >= 60 : subidas >= MAX_IMAGENS)) return;
+  if (a.vsrc) { for (const seg of [2, 5]) { const b = await quadro(a.vsrc, seg); if (b && b.length >= 9000) { if (await subirCapa(a, b, conc)) return; break; } } }
   try {
     const card = page.locator(`[data-brain-ad="${a.id}"]`).first();
     if (!(await card.count())) { console.log(`capa ${a.id}: cartão não achado`); return; }

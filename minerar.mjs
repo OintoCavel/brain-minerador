@@ -283,6 +283,14 @@ async function printCapa(page, a) {
     const midia = card.locator('video, img');
     let alvo = null, area = 0;
     for (let i = 0; i < Math.min(await midia.count(), 6); i++) { const b = await midia.nth(i).boundingBox().catch(() => null); if (b && b.width >= 150 && b.width * b.height > area) { area = b.width * b.height; alvo = midia.nth(i); } }
+    if (!alvo) { // vídeo sem login vem como um bloco sem <video>: tira print do maior bloco do meio do cartão
+      const ok = await card.evaluate(c => {
+        const cb = c.getBoundingClientRect(), areaC = cb.width * cb.height; let melhor = null, m = 0;
+        for (const el of c.querySelectorAll('div')) { const b = el.getBoundingClientRect(); const ar = b.width * b.height;
+          if (b.width >= 200 && b.height >= 150 && b.height <= b.width * 2 && ar < areaC * 0.75 && ar > m && !(el.innerText || '').includes('Identificação da biblioteca')) { m = ar; melhor = el; } }
+        if (melhor) melhor.setAttribute('data-brain-midia', '1'); return !!melhor; }).catch(() => false);
+      if (ok) alvo = card.locator('[data-brain-midia="1"]').first();
+    }
     if (!alvo) { console.log(`capa ${a.id}: sem mídia visível`); return; }
     await alvo.scrollIntoViewIfNeeded().catch(() => {}); await page.waitForTimeout(1200);
     const buf = await alvo.screenshot({ type: 'jpeg', quality: 72, timeout: 8000 });

@@ -393,6 +393,24 @@ for (const o of todas) {
       texto: `${o.chave} ${dif > 0 ? 'escalou' : 'caiu'}: ${ant.anuncios_ativos} → ${r.anuncios_ativos} anúncios ativos` });
   }
 }
+// radar geral: oferta grande (20+ anúncios, contagem completa) de qualquer nicho que cresceu 20%+ desde ontem.
+// Compara com a última foto de ontem (não com a rodada de 6 h atrás) e avisa no máximo uma vez por dia por oferta.
+{
+  const ontem = diasAtras(1);
+  const grandes = todas.filter(o => o.total && ids.get(o.chave) && ids.get(o.chave).anuncios_ativos >= 20 && boa(o) && !forcar.has(o.chave) && ids.get(o.chave).status !== 'modelar' && !(soDescoberta(o) && !ehLow(o)));
+  const fotoOntem = new Map(), jaAvisou = new Set(alertas.map(a => a.oferta_id));
+  for (const g of emLotes(grandes.map(o => ids.get(o.chave).id), 100)) {
+    for (const r of await sb(`snapshots?select=oferta_id,anuncios_ativos&dia=eq.${ontem}&oferta_id=in.(${g.join(',')})`)) fotoOntem.set(r.oferta_id, r.anuncios_ativos);
+    for (const r of await sb(`alertas?select=oferta_id&tipo=eq.escalou&criado_em=gte.${HOJE}T03:00:00Z&oferta_id=in.(${g.join(',')})`)) jaAvisou.add(r.oferta_id);
+  }
+  for (const o of grandes) {
+    const r = ids.get(o.chave), antes1 = fotoOntem.get(r.id);
+    if (antes1 == null || jaAvisou.has(r.id)) continue;
+    const dif = r.anuncios_ativos - antes1;
+    if (dif >= Math.max(5, Math.round(antes1 * 0.2))) alertas.push({ tipo: 'escalou', oferta_id: r.id, imagem_url: o.imagem_url || null,
+      link: o.chave.includes('.') ? `https://${o.chave}` : null, texto: `${o.chave.startsWith('whatsapp:') ? [...o.anunciantes][0] + ' (X1)' : o.chave} escalou: ${antes1} → ${r.anuncios_ativos} anúncios ativos` });
+  }
+}
 // concorrentes: criativos novos
 for (const c of concorrentes) {
   if (!concorrenteTemHistorico.get(c.id)) continue; // 1ª vez: só aprende o que já existe

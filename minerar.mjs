@@ -99,7 +99,7 @@ async function lerPagina(page) {
 
 const PLATAFORMAS = ['inlead.digital', 'vkdigital.com.br'];
 // lojas, apps e marcas grandes nunca são oferta low ticket
-const BLOQUEIO = /(^|\.)(apple\.com|itunes|play\.google|google\.com|youtube\.com|ifood|mercadolivre|mercadolibre|amazon|shopee|magazineluiza|magalu|americanas|casasbahia|aliexpress|shein|temu|tiktok|linkedin|uber|99app|nubank|picpay|itau|bradesco|santander|caixa\.gov|bb\.com\.br|bancointer|c6bank|mercadopago|netflix|spotify|globo\.com|olx|booking|airbnb|decolar|hapvida|unimed|vivo\.com|claro\.com|tim\.com|oi\.com|natura|boticario|avon|renner|riachuelo|cea\.com|netshoes|centauro|kabum|carrefour|assai|atacadao|samsung|motorola|xiaomi|microsoft|meta\.com|whatsapp\.com|gov\.br|edu\.br|jus\.br|loft\.com|quintoandar|zapimoveis|vivareal|serasa|creditas|porto|sulamerica|localiza|movida|rappi|stone\.com|pagseguro|cielo|hotmart\.com|kiwify\.com|eduzz)(\.|$|\/)/i;
+const BLOQUEIO = /(^|\.)(apple\.com|itunes|play\.google|google\.com|youtube\.com|ifood|mercadolivre|mercadolibre|amazon|shopee|magazineluiza|magalu|americanas|casasbahia|aliexpress|shein|temu|tiktok|linkedin|uber|99app|nubank|picpay|itau|bradesco|santander|caixa\.gov|bb\.com\.br|bancointer|c6bank|mercadopago|netflix|spotify|globo\.com|olx|booking|airbnb|decolar|hapvida|unimed|vivo\.com|claro\.com|tim\.com|oi\.com|natura|boticario|avon|renner|riachuelo|cea\.com|netshoes|centauro|kabum|carrefour|assai|atacadao|samsung|motorola|xiaomi|microsoft|meta\.com|whatsapp\.com|gov\.br|edu\.br|jus\.br|adobe|canva|figma|notion|dropbox|zoom\.us|hubspot|salesforce|shopify|wix|godaddy|hostinger|reelshort|dramabox|shortmax|goodshort|flextv|netshort|iwnchbwgroup|loft\.com|quintoandar|zapimoveis|vivareal|serasa|creditas|porto|sulamerica|localiza|movida|rappi|stone\.com|pagseguro|cielo|hotmart\.com|kiwify\.com|eduzz)(\.|$|\/)/i;
 function chaveOferta(a) {
   const l = (a.link || a.url || '').toLowerCase();
   if (/whatsapp|wa\.me/.test(l)) return a.anunciante ? `whatsapp:${slug(a.anunciante)}` : null;
@@ -290,7 +290,7 @@ const NOSSO = /sexo|sexual|orgasmo|prazer (feminino|masculino|a dois|na cama)|in
 for (const o of todas) if (o.nicho === 'novo' && NOSSO.test(o.ads.map(a => a.copy || '').join(' '))) { o.nicho = 'intimidade'; for (const a of o.ads) a.nicho = 'intimidade'; }
 const soDescoberta = o => o.ads.every(a => a.nicho === 'novo');
 let descartadas = 0;
-for (const o of [...todas]) if ((soDescoberta(o) && (nAtivos(o) < 3 || !ehLow(o))) || (nAtivos(o) >= 300 && !ehLow(o) && !NOSSO.test(o.ads.map(a => a.copy || '').join(' ')))) { todas.splice(todas.indexOf(o), 1); ofertas.delete(o.chave); descartadas++; }
+for (const o of [...todas]) if ((soDescoberta(o) && (nAtivos(o) < 3 || !ehLow(o))) || (nAtivos(o) >= 300 && !ehLow(o) && !NOSSO.test(o.ads.map(a => a.copy || '').join(' '))) || (nAtivos(o) >= 1000 && !NOSSO.test(o.ads.map(a => a.copy || '').join(' '))) || /novelinha|epis[oó]dios?\b|minis?s[eé]rie|drama(s)? (curtos?|chin)|s[eé]rie completa|cap[ií]tulo \d/i.test(o.ads.map(a => a.copy || '').join(' '))) { todas.splice(todas.indexOf(o), 1); ofertas.delete(o.chave); descartadas++; }
 let paginas = 0;
 const antesPag = new Map();
 for (const g of emLotes(todas.map(o => o.chave), 80)) for (const r of await sb(`ofertas?select=chave,tipo_pagina&chave=in.(${lista(g)})`)) antesPag.set(r.chave, r.tipo_pagina);

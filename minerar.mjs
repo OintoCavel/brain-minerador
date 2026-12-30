@@ -212,40 +212,36 @@ for (const ch of contar) {
   } catch (e) { console.log(`Contagem ${ch}: erro ${e.message}`); }
 }
 
-// X1 (WhatsApp): a busca por palavra só acha parte dos anúncios; conta todos pela página do anunciante
+// X1 (WhatsApp): a busca por palavra só acha parte dos anúncios. Conta todos buscando pelo nome do anunciante
+// (sem login a página do anunciante não mostra nada) e só aceita o total se quase todos os anúncios achados forem dele.
+// Entram as X1 de hoje e as X1 que já estão na lista do Brain, mesmo que não tenham aparecido hoje.
 const pidDe = o => o.pids ? Object.entries(o.pids).sort((a, b) => b[1] - a[1])[0][0] : null;
-const x1 = [...ofertas.values()].filter(o => o.chave.startsWith('whatsapp:') && pidDe(o)).sort((a, b) => b.vistos - a.vistos).slice(0, 20);
+const x1Banco = await sb('ofertas?select=chave,anunciantes,nicho,pagina_id&chave=like.whatsapp:*&anuncios_ativos=gte.5&status=neq.descartada&minha_oferta=eq.false&order=anuncios_ativos.desc&limit=25');
+for (const r of x1Banco) if (!ofertas.has(r.chave) && (r.anunciantes || [])[0])
+  ofertas.set(r.chave, { chave: r.chave, nicho: r.nicho, destino: null, tipo_funil: 'x1', anunciantes: new Set(r.anunciantes.slice(0, 1)), inicio: null, vistos: 0, criativos: 0, ads: [], pagina_id: r.pagina_id || null, soBanco: true });
+const x1 = [...ofertas.values()].filter(o => o.chave.startsWith('whatsapp:') && [...o.anunciantes][0] && (o.soBanco || o.vistos >= 2))
+  .sort((a, b) => (b.soBanco - a.soBanco) || b.vistos - a.vistos).slice(0, 40);
 let contadosX1 = 0;
 for (const o of x1) {
-  if (minutos() > MAX_MIN + 6) break;
+  if (minutos() > MAX_MIN + 10) break;
   try {
-    await page.goto(`https://www.facebook.com/ads/library/?active_status=active&ad_type=all&country=BR&view_all_page_id=${pidDe(o)}&search_type=page&media_type=all`, { waitUntil: 'domcontentloaded', timeout: 60000 });
-    await page.waitForFunction(() => /resultados?|Identificação da biblioteca/.test(document.body.innerText), null, { timeout: 15000 }).catch(() => {});
-    await page.waitForTimeout(1500); await rolar(page, 5);
-    const tx = await page.evaluate(() => document.body.innerText);
-    let total = contarResultados(tx) || Number((tx.match(/(\d[\d.]*) an[uú]ncios? (?:ativos?|no total)/i) || [])[1]?.replace(/\./g, '') || 0) || null;
-    const daPagina = (await lerPagina(page)).filter(a => a.ativo);
-    for (const a of daPagina) {
-      if (!anuncios.has(a.id)) { anuncios.set(a.id, { ...a, palavra_chave: `pagina:${o.chave}`, nicho: o.nicho }); o.ads.push(anuncios.get(a.id)); o.vistos++; o.criativos += a.criativos; }
+    const nome = [...o.anunciantes][0];
+    await abrir(page, nome); await rolar(page, 2);
+    const total = contarResultados(await page.evaluate(() => document.body.innerText));
+    const l2 = (await lerPagina(page)).filter(a => a.ativo);
+    const dele = l2.filter(a => slug(a.anunciante) === slug(nome));
+    for (const a of dele) {
+      if (a.pid) { o.pids = o.pids || {}; o.pids[a.pid] = (o.pids[a.pid] || 0) + 1; }
+      if (!anuncios.has(a.id)) { anuncios.set(a.id, { ...a, palavra_chave: `pagina:${o.chave}`, nicho: o.nicho }); o.ads.push(anuncios.get(a.id)); o.anunciantes.add(a.anunciante); o.vistos++; o.criativos += a.criativos; }
       if (a.inicio && (!o.inicio || a.inicio < o.inicio)) o.inicio = a.inicio;
     }
-    if (!total) { // sem login a página do anunciante não mostra o total: busca pelo nome e só aceita se quase tudo for dele
-      const nome = [...o.anunciantes][0];
-      if (nome) {
-        await abrir(page, nome); await rolar(page, 1);
-        const t2 = contarResultados(await page.evaluate(() => document.body.innerText));
-        const l2 = (await lerPagina(page)).filter(a => a.ativo);
-        const dele = l2.filter(a => slug(a.anunciante) === slug(nome)).length;
-        if (t2 && l2.length >= 5 && dele / l2.length >= 0.8) total = t2;
-      }
-    }
-    if (!total && daPagina.length) total = daPagina.length; // pelo menos o que dá para ver na página dele
-    if (!total && !contadosX1) console.log(`X1 ${o.chave}: sem contagem · ${tx.replace(/\s+/g, ' ').slice(160, 560)}`);
-    if (total) { o.total = Math.max(total, o.vistos); contadosX1++; }
-    o.pagina_id = pidDe(o);
+    if (total && l2.length >= 3 && dele.length / l2.length >= 0.8) { o.total = Math.max(total, o.vistos); contadosX1++; }
+    else if (dele.length) o.total = Math.max(o.vistos, dele.length);
+    o.pagina_id = pidDe(o) || o.pagina_id || null;
   } catch (e) { console.log(`Contagem X1 ${o.chave}: erro ${e.message}`); }
 }
-console.log(`X1 contadas pela página do anunciante: ${contadosX1}/${x1.length}`);
+for (const [ch, o] of ofertas) if (o.soBanco && !o.ads.length) ofertas.delete(ch); // não achou nada hoje: deixa como estava
+console.log(`X1 contadas pelo nome do anunciante: ${contadosX1}/${x1.length}`);
 
 const todas = [...ofertas.values()];
 if (!todas.length) { await browser.close(); console.log('Nenhuma oferta lida hoje. Nada gravado.'); process.exit(anuncios.size ? 0 : 2); }

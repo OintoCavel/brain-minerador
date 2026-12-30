@@ -214,21 +214,33 @@ for (const ch of contar) {
 
 // X1 (WhatsApp): a busca por palavra só acha parte dos anúncios; conta todos pela página do anunciante
 const pidDe = o => o.pids ? Object.entries(o.pids).sort((a, b) => b[1] - a[1])[0][0] : null;
-const x1 = [...ofertas.values()].filter(o => o.chave.startsWith('whatsapp:') && pidDe(o)).sort((a, b) => b.vistos - a.vistos).slice(0, 30);
+const x1 = [...ofertas.values()].filter(o => o.chave.startsWith('whatsapp:') && pidDe(o)).sort((a, b) => b.vistos - a.vistos).slice(0, 20);
 let contadosX1 = 0;
 for (const o of x1) {
   if (minutos() > MAX_MIN + 6) break;
   try {
     await page.goto(`https://www.facebook.com/ads/library/?active_status=active&ad_type=all&country=BR&view_all_page_id=${pidDe(o)}&search_type=page&media_type=all`, { waitUntil: 'domcontentloaded', timeout: 60000 });
-    await page.waitForFunction(() => /resultados?/.test(document.body.innerText), null, { timeout: 15000 }).catch(() => {});
-    await page.waitForTimeout(1500); await rolar(page, 2);
+    await page.waitForFunction(() => /resultados?|Identificação da biblioteca/.test(document.body.innerText), null, { timeout: 15000 }).catch(() => {});
+    await page.waitForTimeout(1500); await rolar(page, 5);
     const tx = await page.evaluate(() => document.body.innerText);
-    const total = contarResultados(tx);
-    if (!total) console.log(`X1 ${o.chave} (página ${pidDe(o)}): sem contagem · ${page.url().slice(0, 120)} · ${tx.replace(/\s+/g, ' ').slice(0, 160)}`);
-    for (const a of (await lerPagina(page)).filter(a => a.ativo)) {
+    let total = contarResultados(tx) || Number((tx.match(/(\d[\d.]*) an[uú]ncios? (?:ativos?|no total)/i) || [])[1]?.replace(/\./g, '') || 0) || null;
+    const daPagina = (await lerPagina(page)).filter(a => a.ativo);
+    for (const a of daPagina) {
       if (!anuncios.has(a.id)) { anuncios.set(a.id, { ...a, palavra_chave: `pagina:${o.chave}`, nicho: o.nicho }); o.ads.push(anuncios.get(a.id)); o.vistos++; o.criativos += a.criativos; }
       if (a.inicio && (!o.inicio || a.inicio < o.inicio)) o.inicio = a.inicio;
     }
+    if (!total) { // sem login a página do anunciante não mostra o total: busca pelo nome e só aceita se quase tudo for dele
+      const nome = [...o.anunciantes][0];
+      if (nome) {
+        await abrir(page, nome); await rolar(page, 1);
+        const t2 = contarResultados(await page.evaluate(() => document.body.innerText));
+        const l2 = (await lerPagina(page)).filter(a => a.ativo);
+        const dele = l2.filter(a => slug(a.anunciante) === slug(nome)).length;
+        if (t2 && l2.length >= 5 && dele / l2.length >= 0.8) total = t2;
+      }
+    }
+    if (!total && daPagina.length) total = daPagina.length; // pelo menos o que dá para ver na página dele
+    if (!total && !contadosX1) console.log(`X1 ${o.chave}: sem contagem · ${tx.replace(/\s+/g, ' ').slice(160, 560)}`);
     if (total) { o.total = Math.max(total, o.vistos); contadosX1++; }
     o.pagina_id = pidDe(o);
   } catch (e) { console.log(`Contagem X1 ${o.chave}: erro ${e.message}`); }

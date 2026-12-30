@@ -14,7 +14,7 @@ on:
   workflow_dispatch: {}     # botão "Run workflow" para rodar na hora
 
 permissions:
-  contents: read
+  contents: write   # só para gravar a data da última rodada (mantém os horários ligados)
   actions: read
 
 # nunca duas rodadas ao mesmo tempo
@@ -53,3 +53,14 @@ jobs:
         env:
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
           SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+      # o GitHub desliga os horários de repositório público sem alteração por 60 dias:
+      # no dia 1 de cada mês grava a data da última rodada para ele continuar ativo
+      - if: steps.guarda.outputs.pular != '1'
+        name: Manter os horários ligados
+        run: |
+          if [ "$(date -u +%d)" = "01" ] || [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+            date -u +%Y-%m-%dT%H:%M:%SZ > ultima-rodada.txt
+            git config user.name "Brain"; git config user.email "brain@users.noreply.github.com"
+            git add ultima-rodada.txt
+            git commit -m "Última rodada: $(cat ultima-rodada.txt)" && git push || echo "nada para gravar"
+          fi

@@ -318,9 +318,15 @@ for (const o of todas.filter(o => boa(o) || soDescoberta(o) || !antesPag.get(o.c
     if (!r || !r.ok()) continue;
     const html = (await r.text()).slice(0, 2_000_000), texto = html.replace(/<script[\s\S]*?<\/script>|<style[\s\S]*?<\/style>|<[^>]+>/g, ' ').replace(/\s+/g, ' ');
     const hostDe = u => { try { return new URL(u).hostname.replace(/^www\./, ''); } catch (e) { return ''; } };
-    const desviou = hostDe(r.url()) && hostDe(r.url()) !== hostDe(url);
-    // cloaker: o robô vê uma página "de fachada" (bem pequena, ou manda para outro site); a oferta real só aparece para quem clica no anúncio
-    o.tipo_pagina = desviou || texto.length < 1500 ? 'Possível cloaker'
+    // compara o domínio principal (perp.catiadamasceno.com.br e catiadamasceno.com.br são o mesmo site)
+    const raiz = h => { const p = h.split('.'); return p.slice(/\.(com|net|org|gov|edu)\.[a-z]{2}$/.test(h) ? -3 : -2).join('.'); };
+    const PAGTO = /hotmart|kiwify|eduzz|monetizze|perfectpay|cakto|wiapy|pepper|ticto|braip|greenn|kirvano|yampi|pay\.|checkout|linktr\.ee|wa\.me|whatsapp/i;
+    const destino = hostDe(r.url());
+    const desviou = destino && raiz(destino) !== raiz(hostDe(url)) && !PAGTO.test(destino);
+    // página feita em app (React, Vercel, Lovable) não tem texto no código: não é cloaker
+    const app = /id=["'](root|__next|app)["']|type=["']module["']|__NUXT__|data-reactroot/i.test(html);
+    // cloaker: o robô vê uma página "de fachada" (manda para outro site, ou quase vazia sem ser app); a oferta real só aparece para quem clica no anúncio
+    o.tipo_pagina = desviou || (texto.length < 400 && !app) ? 'Possível cloaker'
       : /vturb|converteai|pandavideo|player\.vimeo|vimeo\.com\/video|youtube\.com\/embed|wistia|<video/i.test(html) ? 'VSL' : texto.length > 12000 ? 'Texto longo' : 'Página curta';
     if (!o.preco) o.preco = fmtPreco(precoDe(texto));
     paginas++;

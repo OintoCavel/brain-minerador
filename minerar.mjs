@@ -10,11 +10,11 @@ const SB = process.env.SUPABASE_URL;
 const KEY = process.env.SUPABASE_SERVICE_ROLE_KEY;
 if (!SB || !KEY) { console.error('Faltam os secrets SUPABASE_URL e SUPABASE_SERVICE_ROLE_KEY no GitHub.'); process.exit(1); }
 
-const MAX_BUSCAS_DOMINIO = Number(process.env.MAX_BUSCAS_DOMINIO || 25);
+const MAX_BUSCAS_DOMINIO = Number(process.env.MAX_BUSCAS_DOMINIO || 50);
 const MAX_IMAGENS = Number(process.env.MAX_IMAGENS || 80);
 let subidas = 0, subidasConc = 0; // imagens enviadas nesta rodada
 const HOJE = new Date(Date.now() - 3 * 3600e3).toISOString().slice(0, 10); // dia em Brasília
-const MAX_MIN = Number(process.env.MAX_MINUTOS || 40);   // tempo máximo de busca por rodada
+const MAX_MIN = Number(process.env.MAX_MINUTOS || 32);   // tempo máximo de busca por rodada
 const MAX_AUTO = Number(process.env.MAX_AUTO || 60);      // palavras descobertas buscadas por rodada
 const NOVAS_POR_RODADA = Number(process.env.NOVAS_POR_RODADA || 12);
 const T0 = Date.now(); const minutos = () => (Date.now() - T0) / 60000;
@@ -211,6 +211,7 @@ const naLista = (await sb('ofertas?select=chave&anuncios_ativos=gte.5&status=neq
 const contar = [...new Set([...forcar, ...fortes, ...naLista])];
 const precisaCapa = new Set(); // ofertas sem imagem: tira print do criativo enquanto a busca está aberta
 for (const ch of contar) {
+  if (minutos() > MAX_MIN + 16) { console.log('Contagens: tempo esgotado'); break; }
   try {
     await abrir(page, ch); await rolar(page, 2);
     const t = await page.evaluate(() => document.body.innerText);

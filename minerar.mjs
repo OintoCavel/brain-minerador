@@ -184,7 +184,12 @@ for (const k of kws) {
   } catch (e) { console.log(`"${k.termo}": erro ${e.message}`); }
 }
 for (const c of concorrentes) {
-  try { const l = await buscar(c.busca, `concorrente:${c.busca}`, 'intimidade', 6); porConcorrente.set(c.id, l.filter(a => a.ativo).map(a => a.id)); console.log(`concorrente "${c.nome}": ${l.length} anúncios`);
+  try { const l0 = await buscar(c.busca, `concorrente:${c.busca}`, 'intimidade', 6);
+    // a busca traz também anúncios de outros que só citam o nome: fica só o que é do concorrente
+    const nz = t => String(t || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]/g, '');
+    const l = l0.filter(a => (c.busca.includes('.') && chaveOferta(a) === c.busca) || nz(a.anunciante).includes(nz(c.nome)) || nz(c.nome).includes(nz(a.anunciante)) && nz(a.anunciante).length >= 5 || (!c.busca.includes('.') && nz(a.anunciante).includes(nz(c.busca))));
+    for (const a of l0) if (!l.includes(a) && anuncios.get(a.id)?.palavra_chave === `concorrente:${c.busca}`) anuncios.get(a.id).palavra_chave = `cita:${c.busca}`;
+    porConcorrente.set(c.id, l.filter(a => a.ativo).map(a => a.id)); console.log(`concorrente "${c.nome}": ${l.length} anúncios`);
     // vídeos deles sem imagem ainda: print do vídeo ~2 s depois do começo (a prévia do Facebook costuma ser tela preta)
     const vids = l.filter(a => a.ativo && a.video).map(a => a.id);
     if (vids.length) { const tem = new Set((await sb(`anuncios?select=id&imagem_url=not.is.null&id=in.(${vids.join(',')})`).catch(() => [])).map(r => r.id));

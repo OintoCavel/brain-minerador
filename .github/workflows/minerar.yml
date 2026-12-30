@@ -49,6 +49,9 @@ jobs:
       - if: steps.guarda.outputs.pular != '1'
         run: npx playwright install --with-deps chromium
       - if: steps.guarda.outputs.pular != '1'
+        name: ffmpeg (tira o quadro dos vídeos)
+        run: command -v ffmpeg || (sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg)
+      - if: steps.guarda.outputs.pular != '1'
         run: node minerar.mjs
         env:
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}

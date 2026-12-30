@@ -156,8 +156,14 @@ const page = await ctx.newPage();
 const anuncios = new Map(); // id -> anúncio
 const porConcorrente = new Map(); // concorrente id -> [ids]
 async function buscar(termo, origem, nicho, vezes = 6) {
-  await abrir(page, termo); await rolar(page, vezes);
-  const lidos = await lerPagina(page);
+  await abrir(page, termo);
+  // a Biblioteca tira da tela os cartões que já passaram: lê a cada rolada e junta tudo
+  const junto = new Map();
+  for (let i = 0; i <= vezes; i++) {
+    for (const a of await lerPagina(page)) if (!junto.has(a.id)) junto.set(a.id, a);
+    if (i < vezes) { await page.mouse.wheel(0, 20000); await page.waitForTimeout(1800); }
+  }
+  const lidos = [...junto.values()];
   for (const a of lidos) {
     if (!a.ativo) continue;
     const ja = anuncios.get(a.id);
@@ -284,8 +290,8 @@ for (const c of concorrentes) { const r = await sb(`anuncios?select=id&palavra_c
 
 // print do criativo direto da tela (vídeo sem prévia): tira foto da maior mídia do cartão
 // quadro do vídeo pelo ffmpeg (vem instalado na máquina do GitHub): pega 2 s depois do começo, ou 5 s se ainda estiver escuro
-const quadro = (src, seg) => new Promise(res => execFile('ffmpeg', ['-loglevel', 'error', '-ss', String(seg), '-i', src, '-frames:v', '1', '-vf', 'scale=480:-2', '-q:v', '4', '-f', 'image2', 'pipe:1'],
-  { encoding: 'buffer', timeout: 25000, maxBuffer: 5e6 }, (e, out) => res(e ? null : out)));
+function quadro(src, seg) { return new Promise(res => execFile('ffmpeg', ['-loglevel', 'error', '-ss', String(seg), '-i', src, '-frames:v', '1', '-vf', 'scale=480:-2', '-q:v', '4', '-f', 'image2', 'pipe:1'],
+  { encoding: 'buffer', timeout: 25000, maxBuffer: 5e6 }, (e, out) => res(e ? null : out))); }
 async function subirCapa(a, buf, conc) {
   const up = await fetch(`${SB}/storage/v1/object/criativos/${a.id}.jpg`, { method: 'POST', headers: { apikey: KEY, Authorization: `Bearer ${KEY}`, 'Content-Type': 'image/jpeg', 'x-upsert': 'true' }, body: buf });
   if (up.ok) { a.imagem_url = `${SB}/storage/v1/object/public/criativos/${a.id}.jpg`; if (conc) subidasConc++; else subidas++; }

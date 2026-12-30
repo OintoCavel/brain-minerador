@@ -176,7 +176,11 @@ for (const k of kws) {
   } catch (e) { console.log(`"${k.termo}": erro ${e.message}`); }
 }
 for (const c of concorrentes) {
-  try { const l = await buscar(c.busca, `concorrente:${c.busca}`, 'intimidade', 6); porConcorrente.set(c.id, l.filter(a => a.ativo).map(a => a.id)); console.log(`concorrente "${c.nome}": ${l.length} anúncios`); }
+  try { const l = await buscar(c.busca, `concorrente:${c.busca}`, 'intimidade', 6); porConcorrente.set(c.id, l.filter(a => a.ativo).map(a => a.id)); console.log(`concorrente "${c.nome}": ${l.length} anúncios`);
+    // vídeos deles sem imagem ainda: print do vídeo ~2 s depois do começo (a prévia do Facebook costuma ser tela preta)
+    const vids = l.filter(a => a.ativo && a.video).map(a => a.id);
+    if (vids.length) { const tem = new Set((await sb(`anuncios?select=id&imagem_url=not.is.null&id=in.(${vids.join(',')})`).catch(() => [])).map(r => r.id));
+      for (const id of vids) if (!tem.has(id)) await printCapa(page, anuncios.get(id), true); } }
   catch (e) { console.log(`concorrente "${c.nome}": erro ${e.message}`); }
 }
 
@@ -216,7 +220,7 @@ for (const ch of contar) {
       if (a.inicio && (!o.inicio || a.inicio < o.inicio)) o.inicio = a.inicio;
     }
     if (total) o.total = total;
-    if (!o.ads.some(a => a.img || a.imagem_url) && lidos.length) { const alvo = o.ads.find(a => lidos.some(l => l.id === a.id)); if (alvo) { await printCapa(page, alvo); if (alvo.imagem_url) precisaCapa.add(ch); } }
+    if (!o.ads.some(a => a.imagem_url) && lidos.length) { const naTela = o.ads.filter(a => lidos.some(l => l.id === a.id)); const alvo = naTela.sort((x, y) => y.criativos - x.criativos)[0]; if (alvo) { await printCapa(page, alvo); if (alvo.imagem_url) precisaCapa.add(ch); } }
   } catch (e) { console.log(`Contagem ${ch}: erro ${e.message}`); }
 }
 
@@ -277,8 +281,8 @@ const concorrenteTemHistorico = new Map();
 for (const c of concorrentes) { const r = await sb(`anuncios?select=id&palavra_chave=eq.${encodeURIComponent('concorrente:' + c.busca)}&visto_em=lt.${HOJE}&limit=1`); concorrenteTemHistorico.set(c.id, r.length > 0); }
 
 // print do criativo direto da tela (vídeo sem prévia): tira foto da maior mídia do cartão
-async function printCapa(page, a) {
-  if (!a || a.imagem_url || subidas >= MAX_IMAGENS) return;
+async function printCapa(page, a, conc = false) {
+  if (!a || a.imagem_url || (conc ? subidasConc >= 60 : subidas >= MAX_IMAGENS)) return;
   try {
     const card = page.locator(`[data-brain-ad="${a.id}"]`).first();
     if (!(await card.count())) { console.log(`capa ${a.id}: cartão não achado`); return; }
@@ -295,12 +299,18 @@ async function printCapa(page, a) {
     }
     if (!alvo) { console.log(`capa ${a.id}: sem mídia visível`); return; }
     if (/problemas para reproduzir/i.test(await alvo.innerText().catch(() => ''))) { console.log(`capa ${a.id}: vídeo não carregou`); return; }
+    // vídeo: pula o começo (muitos começam com tela preta) e tira o print de ~2 s depois
+    if ((await alvo.evaluate(el => el.tagName).catch(() => '')) === 'VIDEO') await alvo.evaluate(v => new Promise(res => {
+      v.muted = true; const ir = () => { try { v.currentTime = Math.min(2, (v.duration || 4) / 2); } catch (e) { res(false); } };
+      v.addEventListener('seeked', () => res(true), { once: true }); setTimeout(() => res(false), 7000);
+      if (v.readyState >= 1) ir(); else { v.preload = 'auto'; v.addEventListener('loadedmetadata', ir, { once: true }); v.load(); }
+    })).catch(() => {});
     await page.waitForTimeout(1500); // dá tempo de o vídeo mostrar o primeiro quadro
     await alvo.scrollIntoViewIfNeeded().catch(() => {}); await page.waitForTimeout(1200);
     const buf = await alvo.screenshot({ type: 'jpeg', quality: 72, timeout: 8000 });
     if (!buf || buf.length < 6000) { console.log(`capa ${a.id}: print vazio`); return; } // quadro preto/vazio
     const up = await fetch(`${SB}/storage/v1/object/criativos/${a.id}.jpg`, { method: 'POST', headers: { apikey: KEY, Authorization: `Bearer ${KEY}`, 'Content-Type': 'image/jpeg', 'x-upsert': 'true' }, body: buf });
-    if (up.ok) { a.imagem_url = `${SB}/storage/v1/object/public/criativos/${a.id}.jpg`; subidas++; }
+    if (up.ok) { a.imagem_url = `${SB}/storage/v1/object/public/criativos/${a.id}.jpg`; if (conc) subidasConc++; else subidas++; }
   } catch (e) { /* capa é opcional */ }
 }
 // ---------- imagem do criativo principal de cada oferta ----------

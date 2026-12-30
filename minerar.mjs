@@ -430,7 +430,9 @@ for (const c of concorrentes) {
   if (!concorrenteTemHistorico.get(c.id)) continue; // 1ª vez: só aprende o que já existe
   for (const id of porConcorrente.get(c.id) || []) {
     if (jaVistos.has(id)) continue;
-    const a = anuncios.get(id); if (!a) continue; const r = ids.get(chaveOferta(a) || '');
+    const a = anuncios.get(id); if (!a) continue;
+    if (!a.inicio || a.inicio < diasAtras(3)) continue; // anúncio antigo que o robô só viu agora não é criativo novo
+    const r = ids.get(chaveOferta(a) || '');
     alertas.push({ tipo: 'novo_criativo', concorrente_id: c.id, oferta_id: r?.id || null, imagem_url: a.imagem_url || null,
       link: `https://www.facebook.com/ads/library/?id=${id}`, texto: `${c.nome} subiu um criativo novo: ${(a.copy || '').slice(0, 120)}` });
   }

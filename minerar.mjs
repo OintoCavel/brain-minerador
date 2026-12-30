@@ -226,21 +226,35 @@ for (const o of x1) {
   if (minutos() > MAX_MIN + 10) break;
   try {
     const nome = [...o.anunciantes][0];
-    await abrir(page, nome); await rolar(page, 2);
+    await abrir(page, nome); await rolar(page, 3);
     const total = contarResultados(await page.evaluate(() => document.body.innerText));
     const l2 = (await lerPagina(page)).filter(a => a.ativo);
     const dele = l2.filter(a => slug(a.anunciante) === slug(nome));
+    // só os anúncios que levam ao WhatsApp são desta oferta; os que levam a site vão para a oferta do site
+    const zap = dele.filter(a => (chaveOferta(a) || '').startsWith('whatsapp:'));
     for (const a of dele) {
-      if (a.pid) { o.pids = o.pids || {}; o.pids[a.pid] = (o.pids[a.pid] || 0) + 1; }
-      if (!anuncios.has(a.id)) { anuncios.set(a.id, { ...a, palavra_chave: `pagina:${o.chave}`, nicho: o.nicho }); o.ads.push(anuncios.get(a.id)); o.anunciantes.add(a.anunciante); o.vistos++; o.criativos += a.criativos; }
-      if (a.inicio && (!o.inicio || a.inicio < o.inicio)) o.inicio = a.inicio;
+      if (anuncios.has(a.id)) continue;
+      const ch = chaveOferta(a); if (!ch || ignorar(ch)) continue;
+      const alvo = ch.startsWith('whatsapp:') ? o : ofertas.get(ch);
+      anuncios.set(a.id, { ...a, palavra_chave: `pagina:${o.chave}`, nicho: o.nicho });
+      if (!alvo) continue; // site que o robô não conhece: o anúncio fica guardado, a oferta do site aparece quando for buscada
+      if (a.pid && alvo === o) { o.pids = o.pids || {}; o.pids[a.pid] = (o.pids[a.pid] || 0) + 1; }
+      alvo.ads.push(anuncios.get(a.id)); alvo.anunciantes.add(a.anunciante); alvo.vistos++; alvo.criativos += a.criativos;
+      if (a.inicio && (!alvo.inicio || a.inicio < alvo.inicio)) alvo.inicio = a.inicio;
     }
-    if (total && l2.length >= 3 && dele.length / l2.length >= 0.8) { o.total = Math.max(total, o.vistos); contadosX1++; }
-    else if (dele.length) o.total = Math.max(o.vistos, dele.length);
+    // total de X1 = total do anunciante × parte que vai para o WhatsApp (só se quase tudo o que a busca achou for dele)
+    const jaTem = o.ads.length; // anúncios de WhatsApp desta oferta (busca por palavra + busca pelo nome)
+    if (total && l2.length >= 5 && dele.length / l2.length >= 0.8) { o.total = Math.max(jaTem, Math.round(total * zap.length / dele.length)); contadosX1++; }
+    else o.total = jaTem;
+    if (dele.length >= 3) o.checado = true;
     o.pagina_id = pidDe(o) || o.pagina_id || null;
   } catch (e) { console.log(`Contagem X1 ${o.chave}: erro ${e.message}`); }
 }
-for (const [ch, o] of ofertas) if (o.soBanco && !o.ads.length) ofertas.delete(ch); // não achou nada hoje: deixa como estava
+// X1 do Brain que hoje não tem nenhum anúncio de WhatsApp (o anunciante só manda para site): zera, para sair da lista
+for (const [ch, o] of ofertas) if (o.soBanco && !o.ads.length) {
+  if (o.checado) await sb(`ofertas?chave=eq.${encodeURIComponent(ch)}`, { method: 'PATCH', prefer: 'return=minimal', body: { anuncios_ativos: 0, atualizado_em: new Date().toISOString() } }).catch(e => console.log(`zerar ${ch}: ${e.message}`));
+  ofertas.delete(ch); // não achou nada hoje: deixa como estava
+}
 console.log(`X1 contadas pelo nome do anunciante: ${contadosX1}/${x1.length}`);
 
 const todas = [...ofertas.values()];

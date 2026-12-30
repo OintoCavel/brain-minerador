@@ -493,6 +493,19 @@ for (const o of todas) {
       link: o.chave.includes('.') ? `https://${o.chave}` : null, texto: `${o.chave.startsWith('whatsapp:') ? [...o.anunciantes][0] + ' (X1)' : o.chave} escalou: ${antes1} → ${r.anuncios_ativos} anúncios ativos` });
   }
 }
+// concorrentes automáticos: oferta do nosso nicho com 10+ anúncios e 7+ dias vira concorrente vigiado (até 5 novos por rodada).
+// Quem você tirou com "Parar de vigiar" não volta (a linha fica guardada como desligada).
+{
+  const ehNosso = o => NOSSO.test(o.ads.map(a => a.copy || '').join(' ')) || /t[aâ]ntr|toque|sentada|prazer|sexual|intim|orgasm|kama|pompoar/i.test(o.chave + ' ' + [...o.anunciantes].join(' '));
+  const jaVigiados = new Set(concorrentes.map(c => c.busca));
+  const novos = todas.filter(o => o.chave.includes('.') && !o.chave.startsWith('whatsapp:') && !jaVigiados.has(o.chave) && (o.total ?? nAtivos(o)) >= 10 && boa(o) && ehNosso(o) && ids.get(o.chave)?.status !== 'descartada')
+    .sort((a, b) => (b.total ?? 0) - (a.total ?? 0)).slice(0, 5);
+  if (novos.length) {
+    const nomeDe = o => { const c = {}; for (const a of o.ads) c[a.anunciante] = (c[a.anunciante] || 0) + 1; return (Object.entries(c).sort((x, y) => y[1] - x[1])[0] || [o.chave])[0]; };
+    await sb('concorrentes?on_conflict=busca', { method: 'POST', prefer: 'resolution=ignore-duplicates,return=minimal', body: novos.map(o => ({ nome: String(nomeDe(o)).slice(0, 80), busca: o.chave, ativo: true })) }).catch(e => console.log(`concorrentes automáticos: ${e.message}`));
+    console.log(`Concorrentes automáticos: ${novos.map(o => o.chave).join(', ')}`);
+  }
+}
 // concorrentes: criativos novos
 for (const c of concorrentes) {
   if (!concorrenteTemHistorico.get(c.id)) continue; // 1ª vez: só aprende o que já existe

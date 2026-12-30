@@ -69,9 +69,11 @@ async function lerPagina(page) {
       let raiz = a;
       while (raiz.parentElement && (raiz.parentElement.innerText || '').split(marca).length === 2) raiz = raiz.parentElement;
       if (vistos.has(raiz)) continue; vistos.add(raiz);
+      const idm = (raiz.innerText || '').match(/Identificação da biblioteca: (\d+)/); if (idm) raiz.setAttribute('data-brain-ad', idm[1]);
       let img = null, melhor = 0;
       for (const im of raiz.querySelectorAll('img')) { const w = im.naturalWidth || im.width, h = im.naturalHeight || im.height; if (w >= 150 && w * h > melhor) { melhor = w * h; img = im.currentSrc || im.src; } }
       if (!img) { const v = raiz.querySelector('video[poster]'); if (v) img = v.poster; }
+      if (!img) for (const el of raiz.querySelectorAll('[style*="background-image"]')) { const m = (el.getAttribute('style') || '').match(/url\(["']?(https[^"')]+)/); if (m && el.offsetWidth >= 150) { img = m[1]; break; } }
       // imagem que ainda não carregou (fica fora da tela): pega pelo endereço, pulando a foto de perfil
       if (!img) { const cands = [...raiz.querySelectorAll('img')].map(im => im.currentSrc || im.src || im.getAttribute('src') || '').filter(u => /fbcdn|scontent/.test(u) && !/[sp]\d{2,3}x\d{2,3}|_s\d{2}x/.test(u)); if (cands.length) img = cands[cands.length > 1 ? 1 : 0]; }
       // id da página do anunciante (para contar TODOS os anúncios dela, não só os que a busca achou)
@@ -190,7 +192,9 @@ for (const a of anuncios.values()) {
 // ---------- conta anúncios ativos: as mais fortes + todas em Modelar + as dos concorrentes ----------
 const forcar = new Set([...modelar.map(m => m.chave), ...concorrentes.map(c => c.busca)].filter(ch => ch.includes('.') && !ch.startsWith('whatsapp:')));
 const fortes = [...ofertas.values()].filter(o => !o.chave.startsWith('whatsapp:')).sort((a, b) => b.criativos - a.criativos).slice(0, MAX_BUSCAS_DOMINIO).map(o => o.chave);
-const contar = [...new Set([...fortes, ...forcar])];
+const naLista = (await sb('ofertas?select=chave&anuncios_ativos=gte.5&status=neq.descartada&minha_oferta=eq.false&chave=not.like.whatsapp:*&order=anuncios_ativos.desc&limit=60').catch(() => [])).map(r => r.chave).filter(ch => ch.includes('.'));
+const contar = [...new Set([...forcar, ...fortes, ...naLista])];
+const precisaCapa = new Set(); // ofertas sem imagem: tira print do criativo enquanto a busca está aberta
 for (const ch of contar) {
   try {
     await abrir(page, ch); await rolar(page, 2);
@@ -209,6 +213,7 @@ for (const ch of contar) {
       if (a.inicio && (!o.inicio || a.inicio < o.inicio)) o.inicio = a.inicio;
     }
     if (total) o.total = total;
+    if (!o.ads.some(a => a.img || a.imagem_url) && lidos.length) { const alvo = o.ads.find(a => lidos.some(l => l.id === a.id)); if (alvo) { await printCapa(page, alvo); if (alvo.imagem_url) precisaCapa.add(ch); } }
   } catch (e) { console.log(`Contagem ${ch}: erro ${e.message}`); }
 }
 
@@ -255,7 +260,7 @@ for (const [ch, o] of ofertas) if (o.soBanco && !o.ads.length) {
   if (o.checado) await sb(`ofertas?chave=eq.${encodeURIComponent(ch)}`, { method: 'PATCH', prefer: 'return=minimal', body: { anuncios_ativos: 0, atualizado_em: new Date().toISOString() } }).catch(e => console.log(`zerar ${ch}: ${e.message}`));
   ofertas.delete(ch); // não achou nada hoje: deixa como estava
 }
-console.log(`X1 contadas pelo nome do anunciante: ${contadosX1}/${x1.length}`);
+console.log(`X1 contadas pelo nome do anunciante: ${contadosX1}/${x1.length} · capas por print: ${precisaCapa.size}`);
 
 const todas = [...ofertas.values()];
 if (!todas.length) { await browser.close(); console.log('Nenhuma oferta lida hoje. Nada gravado.'); process.exit(anuncios.size ? 0 : 2); }
@@ -268,6 +273,23 @@ for (const g of emLotes([...anuncios.keys()], 150)) for (const r of await sb(`an
 const concorrenteTemHistorico = new Map();
 for (const c of concorrentes) { const r = await sb(`anuncios?select=id&palavra_chave=eq.${encodeURIComponent('concorrente:' + c.busca)}&visto_em=lt.${HOJE}&limit=1`); concorrenteTemHistorico.set(c.id, r.length > 0); }
 
+// print do criativo direto da tela (vídeo sem prévia): tira foto da maior mídia do cartão
+async function printCapa(page, a) {
+  if (!a || a.imagem_url || subidas >= MAX_IMAGENS) return;
+  try {
+    const card = page.locator(`[data-brain-ad="${a.id}"]`).first();
+    if (!(await card.count())) return;
+    const midia = card.locator('video, img');
+    let alvo = null, area = 0;
+    for (let i = 0; i < Math.min(await midia.count(), 6); i++) { const b = await midia.nth(i).boundingBox().catch(() => null); if (b && b.width >= 150 && b.width * b.height > area) { area = b.width * b.height; alvo = midia.nth(i); } }
+    if (!alvo) return;
+    await alvo.scrollIntoViewIfNeeded().catch(() => {}); await page.waitForTimeout(1200);
+    const buf = await alvo.screenshot({ type: 'jpeg', quality: 72, timeout: 8000 });
+    if (!buf || buf.length < 6000) return; // quadro preto/vazio
+    const up = await fetch(`${SB}/storage/v1/object/criativos/${a.id}.jpg`, { method: 'POST', headers: { apikey: KEY, Authorization: `Bearer ${KEY}`, 'Content-Type': 'image/jpeg', 'x-upsert': 'true' }, body: buf });
+    if (up.ok) { a.imagem_url = `${SB}/storage/v1/object/public/criativos/${a.id}.jpg`; subidas++; }
+  } catch (e) { /* capa é opcional */ }
+}
 // ---------- imagem do criativo principal de cada oferta ----------
 let subidas = 0, subidasConc = 0;
 async function salvarImagem(a, conc = false) {

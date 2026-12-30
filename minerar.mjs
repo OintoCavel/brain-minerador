@@ -220,8 +220,11 @@ for (const o of x1) {
   if (minutos() > MAX_MIN + 6) break;
   try {
     await page.goto(`https://www.facebook.com/ads/library/?active_status=active&ad_type=all&country=BR&view_all_page_id=${pidDe(o)}&search_type=page&media_type=all`, { waitUntil: 'domcontentloaded', timeout: 60000 });
-    await page.waitForTimeout(4000); await rolar(page, 2);
-    const total = contarResultados(await page.evaluate(() => document.body.innerText));
+    await page.waitForFunction(() => /resultados?/.test(document.body.innerText), null, { timeout: 15000 }).catch(() => {});
+    await page.waitForTimeout(1500); await rolar(page, 2);
+    const tx = await page.evaluate(() => document.body.innerText);
+    const total = contarResultados(tx);
+    if (!total) console.log(`X1 ${o.chave} (página ${pidDe(o)}): sem contagem · ${page.url().slice(0, 120)} · ${tx.replace(/\s+/g, ' ').slice(0, 160)}`);
     for (const a of (await lerPagina(page)).filter(a => a.ativo)) {
       if (!anuncios.has(a.id)) { anuncios.set(a.id, { ...a, palavra_chave: `pagina:${o.chave}`, nicho: o.nicho }); o.ads.push(anuncios.get(a.id)); o.vistos++; o.criativos += a.criativos; }
       if (a.inicio && (!o.inicio || a.inicio < o.inicio)) o.inicio = a.inicio;

@@ -144,7 +144,9 @@ const concorrentes = await sb('concorrentes?ativo=eq.true&select=id,nome,busca')
 const modelar = await sb('ofertas?status=eq.modelar&select=id,chave');
 console.log(`Palavras: ${manuais.length} suas + ${autos.length} descobertas · concorrentes: ${concorrentes.length} · ofertas em Modelar: ${modelar.length}`);
 
-const browser = await chromium.launch();
+// Google Chrome de verdade (já vem na máquina do GitHub): toca vídeo H.264, então a prévia dos vídeos aparece.
+// Se não tiver, usa o Chromium do Playwright.
+const browser = await chromium.launch({ channel: 'chrome' }).catch(e => { console.log(`Chrome indisponível (${e.message.split('\n')[0]}), usando Chromium`); return chromium.launch(); });
 const ctx = await browser.newContext({ locale: 'pt-BR', viewport: { width: 1366, height: 900 },
   userAgent: 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36' });
 const page = await ctx.newPage();
@@ -292,6 +294,8 @@ async function printCapa(page, a) {
       if (ok) alvo = card.locator('[data-brain-midia="1"]').first();
     }
     if (!alvo) { console.log(`capa ${a.id}: sem mídia visível`); return; }
+    if (/problemas para reproduzir/i.test(await alvo.innerText().catch(() => ''))) { console.log(`capa ${a.id}: vídeo não carregou`); return; }
+    await page.waitForTimeout(1500); // dá tempo de o vídeo mostrar o primeiro quadro
     await alvo.scrollIntoViewIfNeeded().catch(() => {}); await page.waitForTimeout(1200);
     const buf = await alvo.screenshot({ type: 'jpeg', quality: 72, timeout: 8000 });
     if (!buf || buf.length < 6000) { console.log(`capa ${a.id}: print vazio`); return; } // quadro preto/vazio

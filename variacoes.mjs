@@ -7,7 +7,7 @@ import fs from 'node:fs';
 const SB = process.env.SUPABASE_URL, KEY = process.env.SUPABASE_SERVICE_ROLE_KEY;
 if (!SB || !KEY) { console.error('Faltam SUPABASE_URL / SUPABASE_SERVICE_ROLE_KEY'); process.exit(1); }
 const H = { apikey: KEY, Authorization: `Bearer ${KEY}` };
-const DIR = 'trabalho', QTD = Number(process.env.QTD || 5), MIN_DIAS = 7;
+const DIR = 'trabalho', QTD = Number(process.env.QTD || 10), MIN_DIAS = 7;
 const HOJE = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Sao_Paulo' }).format(new Date());
 const menosDias = n => new Date(Date.parse(HOJE + 'T12:00:00Z') - n * 864e5).toISOString().slice(0, 10);
 const NOSSO = /sexo|sexual|orgasmo|prazer (feminino|masculino|a dois|na cama)|intimidade|t[aâ]ntric|massagem|libido|ere[cç][aã]o|ejacula|posi[cç][oõ]es|kama ?sutra|sedu[cç][aã]o|na cama|ponto g|er[oó]tic|pompoar|apimentar|preliminares|desejo sexual|squirt|enlouquecer (ele|ela)|fazer nele|deixar ele louco|na hora h|vida sexual/i;
@@ -79,11 +79,13 @@ async function publicar() {
   if (!vs.length) { console.log('Nenhuma variação válida.'); return; }
   const fmtReal = Object.fromEntries(vs.map(v => [v.ad_id, v.formato]));
   const lote = { criado: new Date().toISOString(), dia: HOJE,
-    concorrentes: entrada.map(a => ({ ad_id: a.ad_id, anunciante: a.anunciante, dias_rodando: a.dias_rodando, anuncios_iguais: a.anuncios_iguais, formato: fmtReal[a.ad_id] || (a.formato === 'video' ? 'video' : 'imagem'), copy: String(a.copy || '').slice(0, 600),
+    concorrentes: entrada.filter(a => vs.some(v => v.ad_id === a.ad_id)).map(a => ({ ad_id: a.ad_id, anunciante: a.anunciante, dias_rodando: a.dias_rodando, anuncios_iguais: a.anuncios_iguais, formato: fmtReal[a.ad_id] || (a.formato === 'video' ? 'video' : 'imagem'), copy: String(a.copy || '').slice(0, 600),
       imagem_url: `${SB}/storage/v1/object/public/criativos/${a.ad_id}.jpg` })), variacoes: vs };
   await gravar(`lotes/${new Date().toISOString().replace(/[:.]/g, '-')}.json`, lote);
+  // usados = os que ganharam variação + os que o Claude disse que não combinam; os que sobraram voltam na próxima rodada
+  const usados = [...new Set([...vs.map(v => v.ad_id), ...(saida.pulados || []).map(String).filter(id => porId[id])])];
   const feitas = (await ler('feitas.json')) || [];
-  await gravar('feitas.json', [...new Set([...entrada.map(a => a.ad_id), ...feitas.map(String)])].slice(0, 3000));
+  await gravar('feitas.json', [...new Set([...usados, ...feitas.map(String)])].slice(0, 3000));
   console.log(`Publicadas ${vs.length} variações de ${entrada.length} criativos.`);
 }
 

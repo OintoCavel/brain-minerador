@@ -4,7 +4,9 @@ Arquivos:
 - `trabalho/base.md`: a base de copy de cada oferta nossa (o que vendemos, preço, promessas, o que pode e o que não pode falar). Siga essa base à risca.
 - `trabalho/entrada.json`: criativos de concorrentes que estão rodando há vários dias (se está rodando há tanto tempo, está vendendo). Cada um tem a imagem em `imagem` (abra com a ferramenta Read para ver), o texto do anúncio em `copy`, há quantos dias roda e quantos anúncios iguais existem.
 
-Tarefa: para cada criativo de concorrente, crie 2 variações para a NOSSA oferta que mais combina com ele (use só ofertas que estão na base). Se nenhum dos nossos produtos combina com o criativo, pule esse criativo.
+Tarefa: para cada criativo de concorrente, crie 1 variação (só uma) para a NOSSA oferta que mais combina com ele (use só ofertas que estão na base). Se nenhum dos nossos produtos combina com o criativo, pule esse criativo.
+
+Formato: olhe a imagem. Se ela é uma arte parada (capa, título, lista, preço, foto com texto), trate como IMAGEM, mesmo que o campo `formato` diga "video" (muitos anunciantes sobem uma imagem como vídeo curto). Só trate como VÍDEO se for claramente uma cena filmada (pessoa falando, gravação real, quadro de vídeo).
 
 Regras das variações:
 1. Não é cópia. Mantenha a essência que faz o criativo escalar (o tipo de cena, o enquadramento, a emoção, a estrutura do texto, as cores principais), mas mude o suficiente: outra cena ou pose, outras palavras, outro gancho. Mudança pequena demais vira plágio; mudança grande demais perde o que funciona.
@@ -14,12 +16,12 @@ Regras das variações:
 5. Gancho forte nos primeiros segundos ou nas primeiras palavras. Nada de padrãozinho genérico. CTA final forte.
 6. Imagem que não pareça IA: descreva no prompt foto realista ou ilustração no mesmo estilo do concorrente, luz natural, pessoas comuns.
 7. Expert: muitos concorrentes do nicho escalam pela autoridade de um expert (rosto, nome, "a especialista"). Veja na base se a nossa oferta tem expert. Se NÃO tem, não invente pessoa nem nome: troque a autoridade por prova (modelo real, quantidade de aulas ou livros, aulas práticas, preço baixo, receber antes de pagar) e por uma promessa forte de resultado. Se tem (ex.: OF3), pode usar o nome do expert que está na base.
-8. Mescla: a base de cada oferta traz os nossos 10 criativos que mais venderam. Junte o que faz o criativo do concorrente escalar com o padrão dos nossos vencedores (frases, estrutura do texto, destaque do preço e do "receba antes de pagar"). Uma das 2 variações deve ficar mais perto do concorrente e a outra mais perto do nosso vencedor.
+8. Mescla: a base de cada oferta traz os nossos 10 criativos que mais venderam. Na variação, junte o que faz o criativo do concorrente escalar com o padrão dos nossos vencedores (frases, estrutura do texto, destaque do preço e do "receba antes de pagar").
 
 Para cada variação, escreva:
 - `ad_id`: o ad_id do concorrente
 - `oferta`: a nossa oferta (ex.: "OF1")
-- `formato`: "imagem" ou "video" — SEMPRE o mesmo do concorrente (criativo de imagem vira variação de imagem; de vídeo vira variação de vídeo)
+- `formato`: "imagem" ou "video" — o formato REAL do criativo do concorrente, pela regra acima (arte parada = imagem; cena filmada = vídeo)
 - `por_que_escala`: em 1 ou 2 frases, o que faz o criativo do concorrente funcionar
 - `gancho`: a frase de abertura
 - `texto_na_imagem`: lista com as linhas de texto que vão na arte, na ordem (título, subtítulo, benefícios, preço, CTA)

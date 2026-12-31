@@ -38,6 +38,9 @@ jobs:
           github_token: ${{ github.token }}
           prompt: "Leia e siga exatamente as instruções do arquivo prompt-variacoes.md."
           claude_args: '--allowedTools "Read,Write,Glob" --max-turns 40'
+      - name: Mostrar só a mensagem de erro do Claude (se falhar)
+        if: failure()
+        run: jq -r '.[] | select(.type=="result") | .result // empty' "$RUNNER_TEMP/claude-execution-output.json" 2>/dev/null | head -c 400 || true
       - name: Publicar no Brain
         if: steps.sel.outputs.qtd != '0'
         run: node variacoes.mjs publicar

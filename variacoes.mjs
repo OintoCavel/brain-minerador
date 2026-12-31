@@ -33,7 +33,11 @@ async function selecionar() {
   const pontos = a => { const vigiado = a.vigiado;
     const recencia = a.dias <= 60 ? 1 : a.dias <= 180 ? 0.5 : 0.2;
     return (vigiado ? 3 : 1) * recencia * Math.min(a.dias, 60) * (1 + Math.min(a.criativos_iguais || 0, 10)); };
-  const ads = await rest(`anuncios?select=id,anunciante,inicio,criativos_iguais,formato,copy,imagem_url,oferta_id,link&ativo=eq.true&imagem_url=not.is.null&inicio=lte.${menosDias(MIN_DIAS)}&visto_em=gte.${menosDias(1)}&order=criativos_iguais.desc&limit=600`);
+  const ads = [];
+  for (let off = 0; off < 20000; off += 1000) { // o banco devolve no máximo 1000 por vez: busca em páginas
+    const pg = await rest(`anuncios?select=id,anunciante,inicio,criativos_iguais,formato,copy,imagem_url,oferta_id,link&ativo=eq.true&imagem_url=not.is.null&inicio=lte.${menosDias(MIN_DIAS)}&visto_em=gte.${menosDias(1)}&order=id.asc&offset=${off}&limit=1000`);
+    ads.push(...pg); if (pg.length < 1000) break;
+  }
   const cand = ads.map(a => ({ ...a, vigiado: ehVigiado(a) })).filter(a => !feitas.has(String(a.id)) && (a.vigiado || (NOSSO.test(a.copy || '') && !/Estamos com problemas para reproduzir/i.test(a.copy || ''))))
     .map(a => ({ ...a, dias: Math.round((Date.parse(HOJE) - Date.parse(a.inicio)) / 864e5) }))
     .map(a => ({ ...a, nota: pontos(a) })).sort((x, y) => (y.vigiado - x.vigiado) || y.nota - x.nota); // vigiados sempre na frente
@@ -49,7 +53,8 @@ async function selecionar() {
   fs.writeFileSync(`${DIR}/entrada.json`, JSON.stringify(escolhidos.map(a => ({ ad_id: String(a.id), anunciante: a.anunciante, dias_rodando: a.dias, anuncios_iguais: a.criativos_iguais, formato: a.formato, copy: a.copy, imagem: `${DIR}/img/${a.id}.jpg` })), null, 2));
   fs.writeFileSync(`${DIR}/base.md`, ofertas.map(([of, v]) => `## ${of}\n\n${v.texto}`).join('\n\n'));
   fs.writeFileSync(`${DIR}/qtd.txt`, String(escolhidos.length));
-  console.log(`Escolhidos ${escolhidos.length} criativos (de ${cand.length} candidatos). Ofertas com base: ${ofertas.map(o => o[0]).join(', ')}`);
+  console.log(`Anúncios lidos: ${ads.length} · candidatos: ${cand.length} (${cand.filter(a => a.vigiado).length} de concorrentes vigiados)`);
+  console.log(`Escolhidos ${escolhidos.length} criativos: ${escolhidos.map(a => `${a.anunciante} ${a.dias}d${a.vigiado ? ' (vigiado)' : ''}`).join(' | ')}. Ofertas com base: ${ofertas.map(o => o[0]).join(', ')}`);
 }
 
 async function publicar() {

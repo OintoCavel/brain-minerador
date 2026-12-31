@@ -10,7 +10,7 @@ const H = { apikey: KEY, Authorization: `Bearer ${KEY}` };
 const DIR = 'trabalho', QTD = Number(process.env.QTD || 5), MIN_DIAS = 7;
 const HOJE = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Sao_Paulo' }).format(new Date());
 const menosDias = n => new Date(Date.parse(HOJE + 'T12:00:00Z') - n * 864e5).toISOString().slice(0, 10);
-const NOSSO = /sexo|sexual|orgasmo|prazer|intimidade|t[aâ]ntric|massag|libido|ere[cç][aã]o|ejacula|posi[cç][oõ]es|kama ?sutra|sedu[cç][aã]o|na cama|ponto g|er[oó]tic|pompoar|apimentar|preliminares|desejo|toque|a dois|enlouquecer|fazer nele|nele|parceir/i;
+const NOSSO = /sexo|sexual|orgasmo|prazer (feminino|masculino|a dois|na cama)|intimidade|t[aâ]ntric|massagem|libido|ere[cç][aã]o|ejacula|posi[cç][oõ]es|kama ?sutra|sedu[cç][aã]o|na cama|ponto g|er[oó]tic|pompoar|apimentar|preliminares|desejo sexual|squirt|enlouquecer (ele|ela)|fazer nele|deixar ele louco|na hora h|vida sexual/i;
 
 async function rest(path) { const r = await fetch(`${SB}/rest/v1/${path}`, { headers: H }); if (!r.ok) throw new Error(`${r.status} ${await r.text()}`); return r.json(); }
 async function ler(nome) { const r = await fetch(`${SB}/storage/v1/object/variacoes/${nome}`, { headers: H }); if (!r.ok) return null; try { return await r.json(); } catch { return null; } }
@@ -37,9 +37,9 @@ async function selecionar() {
     const pk = String(a.palavra_chave || ''); if (!pk.startsWith('concorrente:')) return false;
     const c = cs.find(x => 'concorrente:' + x.busca === pk); if (!c) return false; const an = norm(a.anunciante), nm = norm(c.nome);
     return !!an && (an.includes(nm) || (nm.includes(an) && an.length >= 5) || (!c.busca.includes('.') && an.includes(norm(c.busca)))); };
-  const pontos = a => { const vigiado = a.vigiado;
-    const recencia = a.dias <= 60 ? 1 : a.dias <= 180 ? 0.5 : 0.2;
-    return (vigiado ? 3 : 1) * recencia * Math.min(a.dias, 60) * (1 + Math.min(a.criativos_iguais || 0, 10)); };
+  // "escalando" = muitos anúncios iguais e recente; criativo muito antigo vale menos
+  const pontos = a => { const recencia = a.dias <= 45 ? 1 : a.dias <= 120 ? 0.6 : 0.3;
+    return (a.vigiado ? 2 : 1) * recencia * (1 + Math.min(a.criativos_iguais || 0, 30)); };
   const ads = [];
   for (let off = 0; off < 20000; off += 1000) { // o banco devolve no máximo 1000 por vez: busca em páginas
     const pg = await rest(`anuncios?select=id,anunciante,inicio,criativos_iguais,formato,copy,imagem_url,oferta_id,palavra_chave&imagem_url=not.is.null&inicio=lte.${menosDias(MIN_DIAS)}&visto_em=gte.${menosDias(1)}&order=id.asc&offset=${off}&limit=1000`);

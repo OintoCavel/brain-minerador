@@ -7,7 +7,7 @@ import fs from 'node:fs';
 const SB = process.env.SUPABASE_URL, KEY = process.env.SUPABASE_SERVICE_ROLE_KEY;
 if (!SB || !KEY) { console.error('Faltam SUPABASE_URL / SUPABASE_SERVICE_ROLE_KEY'); process.exit(1); }
 const H = { apikey: KEY, Authorization: `Bearer ${KEY}` };
-const DIR = 'trabalho', QTD = Number(process.env.QTD || 4), MIN_DIAS = 7;
+const DIR = 'trabalho', QTD = Number(process.env.QTD || 5), MIN_DIAS = 7;
 const HOJE = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Sao_Paulo' }).format(new Date());
 const menosDias = n => new Date(Date.parse(HOJE + 'T12:00:00Z') - n * 864e5).toISOString().slice(0, 10);
 const NOSSO = /sexo|sexual|orgasmo|prazer|intimidade|t[aâ]ntric|massag|libido|ere[cç][aã]o|ejacula|posi[cç][oõ]es|kama ?sutra|sedu[cç][aã]o|na cama|ponto g|er[oó]tic|pompoar|apimentar|preliminares|desejo|toque|a dois|enlouquecer|fazer nele|nele|parceir/i;
@@ -26,10 +26,16 @@ async function selecionar() {
   const ofertas = Object.entries(base).filter(([, v]) => v && String(v.texto || '').trim().length > 40);
   if (!ofertas.length) { console.log('Sem base de copy cadastrada no Brain: nada a fazer.'); fs.writeFileSync(`${DIR}/qtd.txt`, '0'); return; }
   const feitas = new Set(((await ler('feitas.json')) || []).map(String));
+  // prioridade: concorrentes vigiados (aba Concorrentes e ofertas em Modelar) e criativo escalando agora (7 a 60 dias)
+  const vig = (await rest('concorrentes?select=nome,busca').catch(() => [])).flatMap(c => [c.nome, c.busca]).filter(Boolean).map(x => String(x).toLowerCase().replace(/^https?:\/\//, '').replace(/^www\./, '').replace(/\/.*$/, '')).filter(x => x.length > 2);
+  const modelar = new Set((await rest('ofertas?select=id&status=eq.modelar').catch(() => [])).map(o => o.id));
+  const pontos = a => { const an = String(a.anunciante || '').toLowerCase(), vigiado = modelar.has(a.oferta_id) || vig.some(v => an.includes(v) || v.includes(an));
+    const recencia = a.dias <= 60 ? 1 : a.dias <= 180 ? 0.5 : 0.2;
+    return (vigiado ? 3 : 1) * recencia * Math.min(a.dias, 60) * (1 + Math.min(a.criativos_iguais || 0, 10)); };
   const ads = await rest(`anuncios?select=id,anunciante,inicio,criativos_iguais,formato,copy,imagem_url,oferta_id&ativo=eq.true&imagem_url=not.is.null&inicio=lte.${menosDias(MIN_DIAS)}&visto_em=gte.${menosDias(1)}&order=criativos_iguais.desc&limit=600`);
   const cand = ads.filter(a => !feitas.has(String(a.id)) && NOSSO.test(a.copy || '') && !/Estamos com problemas para reproduzir/i.test(a.copy || ''))
     .map(a => ({ ...a, dias: Math.round((Date.parse(HOJE) - Date.parse(a.inicio)) / 864e5) }))
-    .sort((x, y) => (y.dias * (1 + (y.criativos_iguais || 0))) - (x.dias * (1 + (x.criativos_iguais || 0))));
+    .map(a => ({ ...a, nota: pontos(a) })).sort((x, y) => y.nota - x.nota);
   const porAnunciante = {}, escolhidos = [];
   for (const a of cand) { // no máximo 2 do mesmo anunciante, para variar
     const k = (a.anunciante || '').toLowerCase(); if ((porAnunciante[k] || 0) >= 2) continue;

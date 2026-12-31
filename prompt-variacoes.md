@@ -19,13 +19,13 @@ Regras das variações:
 Para cada variação, escreva:
 - `ad_id`: o ad_id do concorrente
 - `oferta`: a nossa oferta (ex.: "OF1")
-- `formato`: "imagem" ou "video" (o mesmo do concorrente)
+- `formato`: "imagem" ou "video" — SEMPRE o mesmo do concorrente (criativo de imagem vira variação de imagem; de vídeo vira variação de vídeo)
 - `por_que_escala`: em 1 ou 2 frases, o que faz o criativo do concorrente funcionar
 - `gancho`: a frase de abertura
 - `texto_na_imagem`: lista com as linhas de texto que vão na arte, na ordem (título, subtítulo, benefícios, preço, CTA)
 - `legenda`: o texto do anúncio (o que vai acima da imagem), curto, com quebra de linha e CTA
-- `prompt_imagem`: prompt completo, em português, pronto para colar no ChatGPT e gerar a imagem (formato 4:5 vertical, cena, pessoas, enquadramento, luz, cores, onde fica cada texto e o texto exato)
-- `roteiro_video`: só se for vídeo: roteiro cena a cena com tempo, dando atenção total aos 3 primeiros segundos; se for imagem, null
+- `prompt_imagem`: SÓ se for imagem: prompt completo, em português, pronto para colar no ChatGPT e gerar a imagem (formato 4:5 vertical, cena, pessoas, enquadramento, luz, cores, onde fica cada texto e o texto exato); se for vídeo, null
+- `roteiro_video`: SÓ se for vídeo: roteiro cena a cena com tempo (formato 9:16), dando atenção total aos 3 primeiros segundos; se for imagem, null
 - `cuidado_facebook`: o que evitar para não ser reprovado
 
 Grave o resultado em `trabalho/saida.json` neste formato exato e não grave nenhum outro arquivo:

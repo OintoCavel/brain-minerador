@@ -1,0 +1,46 @@
+name: Variações de criativos
+
+# roda logo depois de cada mineração (4 vezes por dia) e também pelo botão "Run workflow"
+on:
+  workflow_run:
+    workflows: ["Mineração"]
+    types: [completed]
+  workflow_dispatch: {}
+
+permissions:
+  contents: read
+
+concurrency:
+  group: variacoes
+  cancel-in-progress: false
+
+jobs:
+  gerar:
+    if: github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Escolher os criativos dos concorrentes
+        id: sel
+        run: node variacoes.mjs selecionar && echo "qtd=$(cat trabalho/qtd.txt)" >> "$GITHUB_OUTPUT"
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+      - name: Criar as variações (Claude)
+        if: steps.sel.outputs.qtd != '0'
+        uses: anthropics/claude-code-action@v1
+        with:
+          claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          github_token: ${{ github.token }}
+          prompt: "Leia e siga exatamente as instruções do arquivo prompt-variacoes.md."
+          claude_args: '--allowedTools "Read,Write,Glob" --max-turns 40'
+      - name: Publicar no Brain
+        if: steps.sel.outputs.qtd != '0'
+        run: node variacoes.mjs publicar
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}

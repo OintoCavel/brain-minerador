@@ -87,7 +87,16 @@ async function publicar() {
   console.log(`Publicadas ${vs.length} variações de ${entrada.length} criativos.`);
 }
 
+async function limpar() { // apaga as variações já feitas e a lista de usados, para refazer tudo
+  const lista = await fetch(`${SB}/storage/v1/object/list/variacoes`, { method: 'POST', headers: { ...H, 'Content-Type': 'application/json' }, body: JSON.stringify({ prefix: 'lotes/', limit: 1000 }) }).then(r => r.json()).catch(() => []);
+  const nomes = (lista || []).filter(o => o.name && /\.json$/.test(o.name)).map(o => 'lotes/' + o.name);
+  if (nomes.length) await fetch(`${SB}/storage/v1/object/variacoes`, { method: 'DELETE', headers: { ...H, 'Content-Type': 'application/json' }, body: JSON.stringify({ prefixes: [...nomes, 'feitas.json'] }) });
+  else await fetch(`${SB}/storage/v1/object/variacoes`, { method: 'DELETE', headers: { ...H, 'Content-Type': 'application/json' }, body: JSON.stringify({ prefixes: ['feitas.json'] }) });
+  console.log(`Apagados ${nomes.length} lotes e a lista de usados.`);
+}
+
 const modo = process.argv[2];
 if (modo === 'selecionar') await selecionar();
 else if (modo === 'publicar') await publicar();
+else if (modo === 'limpar') await limpar();
 else { console.error('use: selecionar | publicar'); process.exit(1); }

@@ -5,7 +5,12 @@ on:
   workflow_run:
     workflows: ["Mineração"]
     types: [completed]
-  workflow_dispatch: {}
+  workflow_dispatch:
+    inputs:
+      refazer:
+        description: "Apagar as variações feitas e refazer do zero"
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -24,6 +29,12 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 20
+      - name: Apagar as variações antigas (só quando pedido)
+        if: github.event_name == 'workflow_dispatch' && inputs.refazer
+        run: node variacoes.mjs limpar
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
       - name: Escolher os criativos dos concorrentes
         id: sel
         run: node variacoes.mjs selecionar && echo "qtd=$(cat trabalho/qtd.txt)" >> "$GITHUB_OUTPUT"

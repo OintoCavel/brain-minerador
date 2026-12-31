@@ -5,7 +5,7 @@ import fs from 'node:fs';
 import { execFileSync } from 'node:child_process';
 import { chromium } from 'playwright';
 
-const DIR = 'trabalho', FPS = 30, DUR = 13, W = 540, H = 960; // grava em 540x960 e o ffmpeg sobe para 1080x1920
+const DIR = 'trabalho', FPS = 30, DUR_MIN = 13, W = 540, H = 960; // grava em 540x960 e o ffmpeg sobe para 1080x1920
 const TEMAS = { OF1: ['#3a0d1f', '#8e1b3a', '#ffd36e'], OF3: ['#0e1a2b', '#173d63', '#36e0a0'], OF7: ['#2b0f3a', '#6c1f7d', '#ffd36e'], OF14: ['#2a1206', '#7a3311', '#ffd36e'] };
 const esc = t => String(t ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 
@@ -47,14 +47,18 @@ for (const v of vids) {
   const pg = await nav.newPage({ viewport: { width: W, height: H } });
   await pg.setContent(pagina(v));
   await pg.evaluate(() => document.getAnimations().forEach(a => a.pause()));
+  const wav = `${DIR}/voz/${v.ad_id}.wav`, temVoz = fs.existsSync(wav);
+  const durVoz = temVoz ? Number(execFileSync('ffprobe', ['-v', 'error', '-show_entries', 'format=duration', '-of', 'csv=p=0', wav]).toString().trim()) || 0 : 0;
+  const DUR = Math.min(40, Math.max(DUR_MIN, Math.ceil(durVoz + 1.2)));
   const pasta = `${DIR}/q-${v.ad_id}`; fs.mkdirSync(pasta, { recursive: true });
   for (let f = 0; f < FPS * DUR; f++) {
     await pg.evaluate(ms => document.getAnimations().forEach(a => { a.currentTime = ms; }), (f * 1000) / FPS);
     await pg.screenshot({ path: `${pasta}/${String(f).padStart(4, '0')}.png` });
   }
   await pg.close();
-  execFileSync('ffmpeg', ['-y', '-loglevel', 'error', '-framerate', String(FPS), '-i', `${pasta}/%04d.png`, '-vf', 'scale=1080:1920:flags=lanczos', '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '22', '-pix_fmt', 'yuv420p', '-movflags', '+faststart', `${DIR}/videos/${v.ad_id}.mp4`]);
+  const audio = temVoz ? ['-i', wav, '-filter_complex', `[1:a]loudnorm=I=-15:TP=-1.5,apad[a]`, '-map', '0:v', '-map', '[a]', '-c:a', 'aac', '-b:a', '160k', '-t', String(DUR)] : [];
+  execFileSync('ffmpeg', ['-y', '-loglevel', 'error', '-framerate', String(FPS), '-i', `${pasta}/%04d.png`, ...audio, '-vf', 'scale=1080:1920:flags=lanczos', '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '22', '-pix_fmt', 'yuv420p', '-movflags', '+faststart', `${DIR}/videos/${v.ad_id}.mp4`]);
   fs.rmSync(pasta, { recursive: true, force: true });
-  console.log(`Vídeo pronto: ${v.ad_id}`);
+  console.log(`Vídeo pronto: ${v.ad_id} (${DUR}s${temVoz ? ', com voz' : ', sem voz'})`);
 }
 await nav.close();

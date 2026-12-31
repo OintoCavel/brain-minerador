@@ -73,8 +73,8 @@ async function publicar() {
     ad_id: String(v.ad_id), oferta: String(v.oferta).slice(0, 6), formato: v.formato,
     por_que_escala: String(v.por_que_escala || '').slice(0, 600), gancho: String(v.gancho).slice(0, 200),
     texto_na_imagem: (Array.isArray(v.texto_na_imagem) ? v.texto_na_imagem : []).map(String).slice(0, 8),
-    legenda: String(v.legenda || '').slice(0, 2500), prompt_imagem: v.formato === 'imagem' ? String(v.prompt_imagem || '').slice(0, 3000) : '',
-    roteiro_video: v.formato === 'video' && v.roteiro_video ? String(v.roteiro_video).slice(0, 3000) : null, cuidado_facebook: String(v.cuidado_facebook || '').slice(0, 400),
+    legenda: String(v.legenda || '').slice(0, 2500), prompt_imagem: v.formato === 'imagem' ? String(v.prompt_imagem || '').slice(0, 6000) : '',
+    roteiro_video: v.formato === 'video' && v.roteiro_video ? String(v.roteiro_video).slice(0, 3000) : null, narracao: v.formato === 'video' && v.narracao ? String(v.narracao).slice(0, 800) : null, cuidado_facebook: String(v.cuidado_facebook || '').slice(0, 400),
   }));
   if (!vs.length) { console.log('Nenhuma variação válida.'); return; }
   const carimbo = new Date().toISOString().replace(/[:.]/g, '-');

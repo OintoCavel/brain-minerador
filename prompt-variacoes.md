@@ -13,6 +13,8 @@ Regras das variações:
 4. Nada explícito: sugestivo sim, sexual explícito não. Nada de nudez, órgãos ou ato sexual. Isso também é o que o Facebook aprova e o que o gerador de imagem aceita.
 5. Gancho forte nos primeiros segundos ou nas primeiras palavras. Nada de padrãozinho genérico. CTA final forte.
 6. Imagem que não pareça IA: descreva no prompt foto realista ou ilustração no mesmo estilo do concorrente, luz natural, pessoas comuns.
+7. Expert: muitos concorrentes do nicho escalam pela autoridade de um expert (rosto, nome, "a especialista"). Veja na base se a nossa oferta tem expert. Se NÃO tem, não invente pessoa nem nome: troque a autoridade por prova (modelo real, quantidade de aulas ou livros, aulas práticas, preço baixo, receber antes de pagar) e por uma promessa forte de resultado. Se tem (ex.: OF3), pode usar o nome do expert que está na base.
+8. Mescla: a base de cada oferta traz os nossos 10 criativos que mais venderam. Junte o que faz o criativo do concorrente escalar com o padrão dos nossos vencedores (frases, estrutura do texto, destaque do preço e do "receba antes de pagar"). Uma das 2 variações deve ficar mais perto do concorrente e a outra mais perto do nosso vencedor.
 
 Para cada variação, escreva:
 - `ad_id`: o ad_id do concorrente

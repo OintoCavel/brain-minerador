@@ -13,16 +13,17 @@ const menosDias = n => new Date(Date.parse(HOJE + 'T12:00:00Z') - n * 864e5).toI
 const NOSSO = /sexo|sexual|orgasmo|prazer (feminino|masculino|a dois|na cama)|intimidade|t[aâ]ntric|massagem|libido|ere[cç][aã]o|ejacula|posi[cç][oõ]es|kama ?sutra|sedu[cç][aã]o|na cama|ponto g|er[oó]tic|pompoar|apimentar|preliminares|desejo sexual|squirt|enlouquecer (ele|ela)|fazer nele|deixar ele louco|na hora h|vida sexual/i;
 
 async function rest(path) { const r = await fetch(`${SB}/rest/v1/${path}`, { headers: H }); if (!r.ok) throw new Error(`${r.status} ${await r.text()}`); return r.json(); }
-async function ler(nome) { const r = await fetch(`${SB}/storage/v1/object/variacoes/${nome}`, { headers: H }); if (!r.ok) return null; try { return await r.json(); } catch { return null; } }
+async function ler(nome) { const r = await fetch(`${SB}/storage/v1/object/variacoes/${nome}?t=${Date.now()}`, { headers: { ...H, 'Cache-Control': 'no-cache' }, cache: 'no-store' }); if (!r.ok) return null; try { return await r.json(); } catch { return null; } }
 async function gravar(nome, dados) {
   await fetch(`${SB}/storage/v1/bucket`, { method: 'POST', headers: { ...H, 'Content-Type': 'application/json' }, body: JSON.stringify({ id: 'variacoes', name: 'variacoes', public: false }) }).catch(() => {});
-  const r = await fetch(`${SB}/storage/v1/object/variacoes/${nome}`, { method: 'POST', headers: { ...H, 'Content-Type': 'application/json', 'x-upsert': 'true' }, body: JSON.stringify(dados) });
+  const r = await fetch(`${SB}/storage/v1/object/variacoes/${nome}`, { method: 'POST', headers: { ...H, 'Content-Type': 'application/json', 'x-upsert': 'true', 'cache-control': 'max-age=0, no-cache' }, body: JSON.stringify(dados) });
   if (!r.ok) throw new Error(`gravar ${nome}: ${r.status} ${await r.text()}`);
 }
 
 async function selecionar() {
   fs.mkdirSync(`${DIR}/img`, { recursive: true });
-  const base = (await ler('base.json')) || {};
+  const antiga = (await ler('base.json')) || {}, base = {};
+  for (const of of ['OF1', 'OF3', 'OF7', 'OF14']) { const x = await ler(`base-${of}.json`); if (x && x.texto) base[of] = x; else if (antiga[of]) base[of] = antiga[of]; }
   const ofertas = Object.entries(base).filter(([, v]) => v && String(v.texto || '').trim().length > 40);
   if (!ofertas.length) { console.log('Sem base de copy cadastrada no Brain: nada a fazer.'); fs.writeFileSync(`${DIR}/qtd.txt`, '0'); return; }
   const feitas = new Set(((await ler('feitas.json')) || []).map(String));

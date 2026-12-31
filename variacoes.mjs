@@ -77,11 +77,18 @@ async function publicar() {
     roteiro_video: v.formato === 'video' && v.roteiro_video ? String(v.roteiro_video).slice(0, 3000) : null, cuidado_facebook: String(v.cuidado_facebook || '').slice(0, 400),
   }));
   if (!vs.length) { console.log('Nenhuma variação válida.'); return; }
+  const carimbo = new Date().toISOString().replace(/[:.]/g, '-');
+  for (const v of vs) { // sobe o vídeo animado, se tiver
+    const arq = `${DIR}/videos/${v.ad_id}.mp4`; if (v.formato !== 'video' || !fs.existsSync(arq)) continue;
+    const caminho = `videos/${v.ad_id}-${carimbo}.mp4`;
+    const r = await fetch(`${SB}/storage/v1/object/variacoes/${caminho}`, { method: 'POST', headers: { ...H, 'Content-Type': 'video/mp4', 'x-upsert': 'true' }, body: fs.readFileSync(arq) });
+    if (r.ok) v.video = caminho; else console.log('não subiu o vídeo', v.ad_id, r.status);
+  }
   const fmtReal = Object.fromEntries(vs.map(v => [v.ad_id, v.formato]));
   const lote = { criado: new Date().toISOString(), dia: HOJE,
     concorrentes: entrada.filter(a => vs.some(v => v.ad_id === a.ad_id)).map(a => ({ ad_id: a.ad_id, anunciante: a.anunciante, dias_rodando: a.dias_rodando, anuncios_iguais: a.anuncios_iguais, formato: fmtReal[a.ad_id] || (a.formato === 'video' ? 'video' : 'imagem'), copy: String(a.copy || '').slice(0, 600),
       imagem_url: `${SB}/storage/v1/object/public/criativos/${a.ad_id}.jpg` })), variacoes: vs };
-  await gravar(`lotes/${new Date().toISOString().replace(/[:.]/g, '-')}.json`, lote);
+  await gravar(`lotes/${carimbo}.json`, lote);
   // usados = os que ganharam variação + os que o Claude disse que não combinam; os que sobraram voltam na próxima rodada
   const usados = [...new Set([...vs.map(v => v.ad_id), ...(saida.pulados || []).map(String).filter(id => porId[id])])];
   const feitas = (await ler('feitas.json')) || [];

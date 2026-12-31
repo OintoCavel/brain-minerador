@@ -24,9 +24,9 @@ Para cada variação, escreva:
 - `formato`: "imagem" ou "video" — o formato REAL do criativo do concorrente, pela regra acima (arte parada = imagem; cena filmada = vídeo)
 - `por_que_escala`: em 1 ou 2 frases, o que faz o criativo do concorrente funcionar
 - `gancho`: a frase de abertura
-- `texto_na_imagem`: lista com as linhas de texto que vão na arte, na ordem (título, subtítulo, benefícios, preço, CTA)
+- `texto_na_imagem`: lista com as linhas de texto que vão na arte, na ordem (título, 3 benefícios curtos de até 40 letras cada, o preço como "Apenas R$ 20", CTA). No vídeo, essas linhas viram a animação: gancho, benefícios entrando um a um, preço e CTA
 - `legenda`: o texto do anúncio (o que vai acima da imagem), curto, com quebra de linha e CTA
-- `prompt_imagem`: SÓ se for imagem: prompt completo, em português, pronto para colar no ChatGPT e gerar a imagem (formato 4:5 vertical, cena, pessoas, enquadramento, luz, cores, onde fica cada texto e o texto exato); se for vídeo, null
+- `prompt_imagem`: SÓ se for imagem: prompt completo e detalhado (no mínimo 120 palavras): estilo (o mesmo do concorrente: ilustração/desenho, capa de curso, foto), personagens (idade, aparência, roupa, pose, expressão), cenário, luz, paleta de cores, enquadramento, e cada texto da arte com posição, tamanho relativo, cor e estilo da letra; em português, pronto para colar no ChatGPT e gerar a imagem (formato 4:5 vertical, cena, pessoas, enquadramento, luz, cores, onde fica cada texto e o texto exato); se for vídeo, null
 - `roteiro_video`: SÓ se for vídeo: roteiro cena a cena com tempo (formato 9:16), dando atenção total aos 3 primeiros segundos; se for imagem, null
 - `cuidado_facebook`: o que evitar para não ser reprovado
 

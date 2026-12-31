@@ -29,16 +29,18 @@ async function selecionar() {
   // prioridade: concorrentes vigiados (aba Concorrentes e ofertas em Modelar) e criativo escalando agora (7 a 60 dias)
   const vig = (await rest('concorrentes?select=nome,busca').catch(() => [])).flatMap(c => [c.nome, c.busca]).filter(Boolean).map(x => String(x).toLowerCase().replace(/^https?:\/\//, '').replace(/^www\./, '').replace(/\/.*$/, '')).filter(x => x.length > 2);
   const modelar = new Set((await rest('ofertas?select=id&status=eq.modelar').catch(() => [])).map(o => o.id));
-  const pontos = a => { const an = String(a.anunciante || '').toLowerCase(), vigiado = modelar.has(a.oferta_id) || vig.some(v => an.includes(v) || v.includes(an));
+  const ehVigiado = a => { const an = String(a.anunciante || '').toLowerCase(), ln = String(a.link || '').toLowerCase(); return modelar.has(a.oferta_id) || vig.some(v => (an && (an.includes(v) || v.includes(an))) || (ln && ln.includes(v))); };
+  const pontos = a => { const vigiado = a.vigiado;
     const recencia = a.dias <= 60 ? 1 : a.dias <= 180 ? 0.5 : 0.2;
     return (vigiado ? 3 : 1) * recencia * Math.min(a.dias, 60) * (1 + Math.min(a.criativos_iguais || 0, 10)); };
-  const ads = await rest(`anuncios?select=id,anunciante,inicio,criativos_iguais,formato,copy,imagem_url,oferta_id&ativo=eq.true&imagem_url=not.is.null&inicio=lte.${menosDias(MIN_DIAS)}&visto_em=gte.${menosDias(1)}&order=criativos_iguais.desc&limit=600`);
-  const cand = ads.filter(a => !feitas.has(String(a.id)) && NOSSO.test(a.copy || '') && !/Estamos com problemas para reproduzir/i.test(a.copy || ''))
+  const ads = await rest(`anuncios?select=id,anunciante,inicio,criativos_iguais,formato,copy,imagem_url,oferta_id,link&ativo=eq.true&imagem_url=not.is.null&inicio=lte.${menosDias(MIN_DIAS)}&visto_em=gte.${menosDias(1)}&order=criativos_iguais.desc&limit=600`);
+  const cand = ads.map(a => ({ ...a, vigiado: ehVigiado(a) })).filter(a => !feitas.has(String(a.id)) && (a.vigiado || (NOSSO.test(a.copy || '') && !/Estamos com problemas para reproduzir/i.test(a.copy || ''))))
     .map(a => ({ ...a, dias: Math.round((Date.parse(HOJE) - Date.parse(a.inicio)) / 864e5) }))
-    .map(a => ({ ...a, nota: pontos(a) })).sort((x, y) => y.nota - x.nota);
+    .map(a => ({ ...a, nota: pontos(a) })).sort((x, y) => (y.vigiado - x.vigiado) || y.nota - x.nota); // vigiados sempre na frente
   const porAnunciante = {}, escolhidos = [];
   for (const a of cand) { // no máximo 2 do mesmo anunciante, para variar
     const k = (a.anunciante || '').toLowerCase(); if ((porAnunciante[k] || 0) >= 2) continue;
+    if (a.vigiado && escolhidos.filter(x => x.vigiado).length >= 3) continue;
     const img = await fetch(a.imagem_url).catch(() => null); if (!img || !img.ok) continue;
     fs.writeFileSync(`${DIR}/img/${a.id}.jpg`, Buffer.from(await img.arrayBuffer()));
     porAnunciante[k] = (porAnunciante[k] || 0) + 1; escolhidos.push(a);
